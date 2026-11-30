@@ -10,6 +10,12 @@ Pantry Prep helps UK households build and check a 3-day emergency food and water
 - **Print cards:** an A4 page of recipe cards and a dated stock list to keep with the food.
 - **Be Ready kit:** the official checklist, ticked automatically where the store covers it.
 
+## Web addresses
+
+- `/` is the app itself. It stays at the root so home-screen installs, the QR codes on printed packs and shared links keep working.
+- `/about/` is the public landing page (source in `about/`), for residents, councils and app store links.
+- `/support.html` is the support page.
+
 ## Privacy
 
 Everything stays on the phone (browser storage). There are no accounts, and no server ever receives your store. Photo scans go through a small scan worker (below) to Anthropic and are not kept. Barcode scans send only the barcode number to Open Food Facts. The full privacy notice is in the app (`#privacy`). People can save a backup file and restore it on another device.

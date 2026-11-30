@@ -14,6 +14,14 @@ for (const scheme of ["light", "dark"] as const) {
   test.describe(`${scheme} mode`, () => {
     test.use({ colorScheme: scheme });
 
+    test("landing page", async ({ page }) => {
+      await page.goto("./about/");
+      await expect(page.getByRole("heading", { level: 1 })).toContainText("Three days of food and water");
+      await check(page);
+      await page.getByRole("link", { name: "Open the app" }).first().click();
+      await expect(page).toHaveURL(/localhost:4173\/$/);
+    });
+
     test("welcome screens", async ({ page }) => {
       await page.goto("./");
       await check(page);
