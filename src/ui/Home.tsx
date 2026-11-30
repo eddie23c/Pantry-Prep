@@ -118,6 +118,7 @@ export function Home() {
             );
           }) : state.restock?.length ? null : <p className="empty-line">{h.days === 3 ? "Three" : h.days} days, sorted. Your store covers every target.</p>}
         </div>
+        {(shop.length > 0 || !!state.restock?.length) && <button className="btn block" id="shop-btn" onClick={() => openSheet({ kind: "shop" })}>Shop for this list at Tesco or Sainsbury's</button>}
       </div>
 
       <div className="card">

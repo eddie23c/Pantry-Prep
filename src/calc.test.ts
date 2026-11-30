@@ -107,3 +107,10 @@ describe("eat and replace", () => {
     expect(s.restock).toBeUndefined();
   });
 });
+
+describe("shoppingList variety", () => {
+  it("splits a big food-group gap across two long-life foods", () => {
+    const ids = shoppingList(state([])).map((l) => l.id);
+    expect(ids).toEqual(expect.arrayContaining(["peaches", "peas", "chickpeas", "tuna"]));
+  });
+});

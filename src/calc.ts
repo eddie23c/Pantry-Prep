@@ -140,20 +140,29 @@ export function shoppingList(state: AppState): ShopLine[] {
   const wGap = tg.water - t.water;
   if (wGap > 0) list.push({ id: "water5", n: Math.ceil(wGap / 5), why: `Closes the ${fmt(wGap)} L water gap` });
   const picks: Partial<Record<GroupId, string[]>> = {
-    fruitveg: ["peaches", "peas", "apricots"],
-    starchy: ["oats", "oatcakes", "wraps"],
-    protein: ["chickpeas", "tuna", "nuts"],
-    dairy: ["uht", "milkpowder", "ricepud"],
+    // All long-life: tins, cartons and dry goods that keep for months without a fridge.
+    fruitveg: ["peaches", "peas", "apricots", "tomatoes"],
+    starchy: ["oats", "oatcakes", "wraps", "pasta"],
+    protein: ["chickpeas", "tuna", "nuts", "bakedbeans"],
+    dairy: ["uht", "milkpowder", "ricepud", "custard"],
   };
   const held = kindsHeld(state.items);
   let added = 0;
   for (const g of ["fruitveg", "protein", "dairy", "starchy"] as GroupId[]) {
     const need = groupTarget(h, g) - t.groups[g];
     if (need <= 0) continue;
-    const pick = picks[g]!.map((id) => CAT[id]).sort((a, b) => (held[a.kind] ? 1 : 0) - (held[b.kind] ? 1 : 0))[0];
-    const n = Math.ceil(need / pick.portions);
-    added += n * pick.kcal;
-    list.push({ id: pick.id, n, why: `+${fmt(n * pick.portions)} ${GROUPS[g].label.toLowerCase()} portions` });
+    const sorted = picks[g]!.map((id) => CAT[id]).sort((a, b) => (held[a.kind] ? 1 : 0) - (held[b.kind] ? 1 : 0));
+    // A big gap is split across two foods, so the store stays varied rather than 12 tins of one thing.
+    const split = Math.ceil(need / sorted[0].portions) >= 4 ? [sorted[0], sorted[1]] : [sorted[0]];
+    let left = need;
+    split.forEach((pick, i) => {
+      const share = i === split.length - 1 ? left : need / 2;
+      const n = Math.ceil(share / pick.portions);
+      left -= n * pick.portions;
+      if (n <= 0) return;
+      added += n * pick.kcal;
+      list.push({ id: pick.id, n, why: `+${fmt(n * pick.portions)} ${GROUPS[g].label.toLowerCase()} portions` });
+    });
   }
   const kGap = tg.kcal - t.kcal - added;
   if (kGap > 0) list.push({ id: "pb", n: Math.ceil(kGap / CAT.pb.kcal), why: `Dense energy for the last ${fmt(kGap)} kcal` });

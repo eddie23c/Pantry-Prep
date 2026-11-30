@@ -34,3 +34,11 @@ describe("Open Food Facts mapping", () => {
     expect(toDraft("1", { product_name: "Mystery", nutriments: { energy_100g: 418.4 } })).toMatchObject({ kcal: 100, guessedSize: true });
   });
 });
+
+describe("toDraft without nutrition", () => {
+  it("falls back to typical values for the kind of food", () => {
+    const d = toDraft("5000000000000", { product_name: "Chickpeas in water", quantity: "400 g", categories_tags: ["en:chickpeas"], nutriments: {} });
+    expect(d.kcal).toBe(280);
+    expect(d.typical).toBe(true);
+  });
+});

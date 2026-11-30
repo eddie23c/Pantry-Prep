@@ -1,6 +1,7 @@
 // Turning a photo-scan reply into store items and kit ticks. Pure, tested in scanResult.test.ts.
 import { isIsoDate } from "./dates";
 import { CAT, CATALOGUE, GROUPS, KINDS, KIT, type GroupId, type KitItem } from "./data";
+import { packNutrition } from "./nutrition";
 
 export interface ScannedItem {
   keep: boolean;
@@ -58,6 +59,9 @@ export function normalise(data: unknown): ScannedItem[] {
     const d = (raw && typeof raw === "object" ? raw : {}) as Record<string, any>;
     const id = typeof d.id === "string" && CAT[d.id] ? d.id : null;
     const base = id ? CAT[id] : null;
+    // Not a catalogue item: work out nutrition from the pack size and typical UK values, not a guess.
+    const kindIn = typeof d.kind === "string" && KINDS[d.kind] ? d.kind : null;
+    const ref = base ? null : packNutrition(kindIn, String(d.name || ""), String(d.pack || ""));
     return {
       keep: true, cat: id,
       conf: ["high", "medium", "low"].includes(d.confidence) ? d.confidence : "medium",
@@ -66,9 +70,9 @@ export function normalise(data: unknown): ScannedItem[] {
       count: Math.round(num(d.count, 1, 99, 1)),
       group: base ? base.group : d.group in GROUPS ? d.group : "other",
       kind: base ? base.kind : typeof d.kind === "string" && KINDS[d.kind] ? d.kind : null,
-      kcal: base ? base.kcal : num(d.kcal, 0, 5000, 0),
-      protein: base ? base.protein : num(d.protein, 0, 300, 0),
-      fibre: base ? base.fibre : num(d.fibre, 0, 200, 0),
+      kcal: base ? base.kcal : ref ? ref.kcal : num(d.kcal, 0, 5000, 0),
+      protein: base ? base.protein : ref ? ref.protein : num(d.protein, 0, 300, 0),
+      fibre: base ? base.fibre : ref ? ref.fibre : num(d.fibre, 0, 200, 0),
       portions: base ? base.portions : num(d.portions, 0, 30, 0),
       litres: base ? base.litres || 0 : num(d.litres, 0, 20, 0),
       ...(plausibleBb(d.bb) ? { bb: d.bb } : {}),

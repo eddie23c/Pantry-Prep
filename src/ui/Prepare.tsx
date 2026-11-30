@@ -13,6 +13,8 @@ import { openPrintable, saveFile } from "./files";
 import { useApp } from "./appState";
 import { reminderPlan, useByIcs } from "../native/reminders";
 import { isNativeApp } from "../native/platform";
+import { amazonSearchUrl, earns, shopRel } from "../shops";
+import { EarnNote } from "./Shop";
 
 function HouseRow({ k, label, sub }: { k: keyof House; label: string; sub: string }) {
   const { state, update } = useApp();
@@ -59,6 +61,7 @@ function KitCard() {
                   onChange={(e) => { const on = e.target.checked; update((s) => { if (on) s.kit[k.id] = "hand"; else delete s.kit[k.id]; }); }} />
                 <span>{k.label}{st === "auto" && <span className="tag">From your store</span>}{st === "photo" && <span className="tag tag-photo">Seen in photo</span>}</span>
               </label>
+              {!st && k.buy && <a className="link-btn buy-link" href={amazonSearchUrl(k.buy)} target="_blank" rel={shopRel(earns())}>Find on Amazon ↗<span className="sr-only"> for {k.label}</span></a>}
             </li>
           );
         })}
@@ -77,6 +80,7 @@ function KitCard() {
       }}>Add next check to my calendar</button>
       <p className="status" aria-live="polite">{calStatus}</p>
       <button className="btn block" onClick={() => openSheet({ kind: "add", mode: "scan" })}>Photograph my kit</button>
+      <EarnNote />
     </div>
   );
 }
