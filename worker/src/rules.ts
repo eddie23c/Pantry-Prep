@@ -1,12 +1,20 @@
 // Pure checks for the scan worker: request validation, origins and daily limits.
 // No Cloudflare APIs here, so the app's test runner covers it (rules.test.ts).
 
-export const MAX_IMAGE_CHARS = 4_000_000; // about 3 MB of JPEG once decoded; the app sends ~300 KB
+// The app sends photos of at most 1,400 px, usually 150 to 400 KB. Anything far bigger did
+// not come from the app, so it is refused before Claude sees it (and before it costs anything).
+export const MAX_IMAGE_CHARS = 1_400_000; // about 1 MB of JPEG once decoded
+/** Longest edge, in pixels, the worker accepts. The app sends 1,400. */
+export const MAX_IMAGE_SIDE = 2000;
+/** Whole request body, in characters, for `maxPhotos` photos plus a little JSON. */
+export const maxBodyChars = (maxPhotos: number) => maxPhotos * MAX_IMAGE_CHARS + 20_000;
 
 export interface ScanRequest {
   device: string;
   code: string;
   images: string[];
+  /** Cloudflare Turnstile token from the app ("are you a person" check). Empty if none. */
+  human: string;
 }
 
 export type Invalid = { error: string; message: string; status: number };
@@ -21,8 +29,47 @@ export function parseScanRequest(body: unknown, maxPhotos: number): ScanRequest 
   for (const img of images) {
     if (typeof img !== "string" || !img.startsWith("/9j/")) return { error: "bad_request", message: "Photos must be JPEG", status: 400 };
     if (img.length > MAX_IMAGE_CHARS) return { error: "too_big", message: "Photo too large", status: 413 };
+    const size = jpegSize(img);
+    if (!size) return { error: "bad_request", message: "Photos must be JPEG", status: 400 };
+    if (Math.max(size.width, size.height) > MAX_IMAGE_SIDE) return { error: "too_big", message: "Photo too large", status: 413 };
   }
-  return { device, code: typeof b.code === "string" ? b.code.trim().slice(0, 64) : "", images: images as string[] };
+  return {
+    device,
+    code: typeof b.code === "string" ? b.code.trim().slice(0, 64) : "",
+    images: images as string[],
+    human: typeof b.human === "string" ? b.human.slice(0, 2048) : "",
+  };
+}
+
+/**
+ * Reads a base64 JPEG's width and height from its frame header, or null if it is not a
+ * readable JPEG. Only the start of the file is decoded, so it is cheap.
+ */
+export function jpegSize(b64: string): { width: number; height: number } | null {
+  let bin: string;
+  try {
+    bin = atob(b64.slice(0, 65536)); // 65,536 is a multiple of 4, so this is whole base64
+  } catch {
+    return null;
+  }
+  const at = (i: number) => bin.charCodeAt(i);
+  if (at(0) !== 0xff || at(1) !== 0xd8) return null;
+  let i = 2;
+  while (i + 9 < bin.length) {
+    if (at(i) !== 0xff) return null;
+    const marker = at(i + 1);
+    if (marker === 0xff) { i++; continue; }
+    const len = (at(i + 2) << 8) | at(i + 3);
+    // Start-of-frame markers (baseline, progressive and the rarer kinds), not DHT/JPG/DAC.
+    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+      const height = (at(i + 5) << 8) | at(i + 6);
+      const width = (at(i + 7) << 8) | at(i + 8);
+      return width && height ? { width, height } : null;
+    }
+    if (marker === 0xda || len < 2) return null; // image data reached with no frame header
+    i += 2 + len;
+  }
+  return null;
 }
 
 export function allowedOrigin(origin: string | null, list: string): string | null {
@@ -41,12 +88,35 @@ export function codeMatches(given: string, expected: string): boolean {
 }
 
 export const dayKey = (now: Date) => now.toISOString().slice(0, 10);
+export const monthKey = (now: Date) => now.toISOString().slice(0, 7);
+/** Which 10-minute (or `minutes`) window `now` falls in, for short burst limits. */
+export const burstKey = (now: Date, minutes = 10) => `${dayKey(now)}T${Math.floor((now.getUTCHours() * 60 + now.getUTCMinutes()) / minutes)}`;
+
+/**
+ * Which plan a phone is on. Everyone is on "free" for now. When a paid tier exists, this is
+ * where a signed-in or paid phone gets "plus", and the worker gives it PLUS_DAILY_PHOTOS.
+ */
+export type Plan = "free" | "plus";
+export function deviceAllowance(plan: Plan, free: number, plus: number): number {
+  return plan === "plus" ? Math.max(free, plus) : free;
+}
+
+/**
+ * The spending guard. `spent` is what scans have cost today and this month, in US dollars.
+ * Returns false once either cap is reached, so no more Claude calls are made until it resets.
+ * A cap of 0 means no cap.
+ */
+export function underSpendCaps(spent: { day: number; month: number }, caps: { day: number; month: number }): boolean {
+  if (caps.day > 0 && spent.day >= caps.day) return false;
+  if (caps.month > 0 && spent.month >= caps.month) return false;
+  return true;
+}
 
 export interface Limit {
   key: string; // e.g. "device:abc", "ip:1.2.3.4", "total"
   max: number;
   /** Which error to give when this limit is reached. */
-  error: "daily_limit" | "busy";
+  error: "daily_limit" | "busy" | "slow_down";
 }
 
 export type TakeResult = { ok: true; remaining: number } | { ok: false; error: Limit["error"]; remaining: number };
@@ -69,6 +139,11 @@ export const PRICES: Record<string, [number, number]> = {
   "claude-opus-5-5": [4, 20],
   "claude-fable-5-2": [8, 40],
 };
+
+/** Cost for the spending guard: unknown models are priced like the dearest known one. */
+export function spendUsd(model: string, input: number, output: number): number {
+  return costUsd(model, input, output) ?? (input * 8 + output * 40) / 1e6;
+}
 
 export function costUsd(model: string, input: number, output: number): number | null {
   const key = Object.keys(PRICES).find((k) => model.startsWith(k));
