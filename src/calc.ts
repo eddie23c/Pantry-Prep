@@ -50,6 +50,12 @@ export interface AppState {
   baby?: boolean;
   /** Items eaten up from the store that should be bought again. Shown at the top of the shopping list. */
   restock?: StoreItem[];
+  /** This phone only, never in a backup file: the day of the last backup, "YYYY-MM-DD". */
+  backedUp?: string;
+  /** This phone only: a fingerprint of the store at the last backup, to tell if it has changed since. */
+  backupSig?: string;
+  /** This phone only: the backup reminder is hidden until this day. */
+  backupSnooze?: string;
 }
 
 // Per person per day. Water is the UK Government Be Ready figure for drinking.
