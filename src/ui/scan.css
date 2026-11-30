@@ -20,3 +20,7 @@
 .tally td { text-align: right; }
 .scan-bb { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: .74rem; color: var(--muted); margin-top: 2px; }
 .scan-bb input { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 8px; padding: 3px 6px; font: 600 .78rem var(--font); min-height: 30px; }
+.scan-add-date::before { content: "+ "; }
+.scan-add-date { font-size: .74rem; margin-top: 2px; padding: 4px 0; justify-self: start; text-align: left; }
+.scan-tips { text-align: left; margin: 0; padding-left: 18px; color: var(--muted); display: grid; gap: 2px; }
+.status.pinned { position: sticky; top: 0; z-index: 2; background: var(--sheet-bg, var(--bg)); padding: 8px 4px; margin: 0; }

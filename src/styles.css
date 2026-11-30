@@ -351,3 +351,21 @@ a { color: var(--brand); }
 .rotate-strip > span:first-child { display: grid; gap: 2px; }
 .rotate-strip > span:last-child { font-size: 1.4rem; font-weight: 800; }
 .rotate-group { margin-top: 12px; }
+/* Dashboard: first scan, the rise after adding food, and the folded detail card */
+.first-scan { display: grid; gap: 10px; border: 2px solid var(--brand); }
+.first-scan h2 { font-size: 1.25rem; }
+.card.hero .gain { font-weight: 800; color: var(--brass); margin: 4px 0 0; }
+.card.hero .next-step { font-size: .88rem; margin: 2px 0 0; color: #fff; }
+details.fold > summary { cursor: pointer; list-style: none; }
+details.fold > summary::-webkit-details-marker { display: none; }
+details.fold > summary h2::after { content: " ▾"; color: var(--muted); font-size: .8em; }
+details.fold[open] > summary h2::after { content: " ▴"; }
+details.fold > div { margin-top: 14px; }
+details.fold h3 { font-size: 1rem; font-weight: 800; }
+.rcard .one-away { margin: 6px 0 0; color: var(--warn-ink); font-weight: 700; }
+.meal-plan .plan-day { margin-top: 10px; }
+.meal-plan .plan-day ul { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 4px; }
+.meal-plan .plan-day li { display: grid; grid-template-columns: 82px 1fr; gap: 8px; font-size: .88rem; align-items: baseline; }
+.meal-plan .plan-day li .link-btn { text-align: left; padding: 0; font-size: .88rem; }
+.meal-plan .plan-day li.gap { color: var(--muted); }
+.meal-plan .slot { color: var(--muted); font-weight: 700; font-size: .78rem; text-transform: uppercase; letter-spacing: .04em; }

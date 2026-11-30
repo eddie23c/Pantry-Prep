@@ -30,6 +30,8 @@ export interface StoreItem {
   code?: string;
   /** The day it was added to the store, "YYYY-MM-DD". Used to estimate a best-before date when none is entered. */
   added?: string;
+  /** On the restock list only: why it is there, when it isn't replacing something eaten. */
+  note?: string;
 }
 
 export interface AppState {

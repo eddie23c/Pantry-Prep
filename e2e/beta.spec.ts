@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { onboard, tab } from "./helpers";
+import { onboard, settings, tab } from "./helpers";
 
 test("kit list fits the household: baby and pet items appear only when needed", async ({ page }) => {
   await onboard(page);
@@ -7,11 +7,14 @@ test("kit list fits the household: baby and pet items appear only when needed", 
   const kit = page.locator(".check-list");
   await expect(kit).not.toContainText("Baby formula");
   await expect(kit).not.toContainText("Pet food");
+  await settings(page);
   await page.getByLabel("Baby or toddler at home").check();
-  await expect(kit).toContainText("Baby formula, nappies and wipes");
   await page.getByRole("button", { name: "More Pets" }).click();
+  await tab(page, "Prepare");
+  await expect(kit).toContainText("Baby formula, nappies and wipes");
   await expect(kit).toContainText("Pet food and water");
   await page.reload();
+  await settings(page);
   await expect(page.getByLabel("Baby or toddler at home")).toBeChecked();
 });
 
@@ -38,7 +41,7 @@ test("next check can be added to the calendar", async ({ page }) => {
 
 test("feedback sheet fills in a link with the note", async ({ page }) => {
   await onboard(page);
-  await tab(page, "Prepare");
+  await settings(page);
   await page.getByRole("button", { name: "Send feedback" }).click();
   const dialog = page.getByRole("dialog", { name: "Send feedback" });
   await dialog.getByLabel("Your feedback").fill("Scan missed my soup");

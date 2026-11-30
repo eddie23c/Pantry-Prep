@@ -7,7 +7,7 @@ import { expiryPhrase, expiryStatus, formatDate, isIsoDate, shelfMonths, SOON_DA
 import { feedbackLink } from "../feedback";
 import { LEGAL, type LegalPage } from "../legal";
 import { AllergyPicker } from "./AllergyPicker";
-import { fmt, ingLabel, MatchBadge, Stepper, whyNot } from "./common";
+import { addMissingToList, fmt, ingLabel, MatchBadge, Stepper, whyNot } from "./common";
 import { useApp } from "./appState";
 
 export function Sheet({ title, extra, children }: { title: string; extra?: ReactNode; children: ReactNode }) {
@@ -73,6 +73,13 @@ export function RecipeSheet({ id }: { id: string }) {
           })}
         </ul>
       </div>
+      {!s.ready && (
+        <button className="btn block" onClick={() => {
+          const names = addMissingToList(structuredClone(state), r);
+          update((st) => { addMissingToList(st, r); });
+          toast(names.length ? `Added ${names.join(", ")} to your Top up list` : "Already on your Top up list");
+        }}>Add what's missing to my Top up list</button>
+      )}
       <AllergenCard r={r} />
       <div className="card"><h2 style={{ fontSize: "1rem" }}>Method</h2><ol className="steps-list">{r.steps.map((st, n) => <li key={n}>{st}</li>)}</ol></div>
       <button className={`btn ${on ? "" : "primary"} block`} onClick={() => {

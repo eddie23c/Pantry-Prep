@@ -3,7 +3,8 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { unsuitable } from "../allergens";
 import * as C from "../calc";
 import { dropRestock, type AppState, type StoreItem } from "../calc";
-import { KINDS, RECIPES, type GroupId, type Ingredient, type Recipe } from "../data";
+import { CATALOGUE, KINDS, RECIPES, type GroupId, type Ingredient, type Recipe } from "../data";
+import { fromCat } from "../storage";
 import { useApp } from "./appState";
 import { reducedMotion } from "./feel";
 export { haptic } from "./feel";
@@ -95,9 +96,32 @@ export function RecipeCard({ r, s }: { r: Recipe; s: ReturnType<typeof C.recipeS
           return <span key={n} className={`ing ${got ? "have" : "miss"}`}>{ingLabel(i)}</span>;
         })}
       </div>
+      {!s.ready && <OneAway r={r} s={s} />}
       {why && <p className="small warn-text">{why}</p>}
     </button>
   );
+}
+
+/** The required ingredients a recipe is missing from the store. */
+export const missingIngs = (r: Recipe, held: Record<string, number>) => r.ings.filter((i) => !i.opt && !i.k.some((k) => held[k]));
+
+/** Puts one pack of each missing ingredient on the restock list (shown under Top up), and says what was added. */
+export function addMissingToList(s: AppState, r: Recipe): string[] {
+  const added: string[] = [];
+  for (const ing of missingIngs(r, C.kindsHeld(s.items))) {
+    const c = CATALOGUE.find((x) => ing.k.includes(x.kind));
+    if (!c || s.restock?.some((x) => x.cat === c.id)) continue;
+    s.restock = [...(s.restock || []), { ...fromCat(c.id, 1), note: `For ${r.title}` }];
+    added.push(c.name);
+  }
+  return added;
+}
+
+/** On a recipe card: the one thing that would make it, if only one is missing. Adding it is in the recipe sheet. */
+export function OneAway({ r, s }: { r: Recipe; s: { held: Record<string, number> } }) {
+  const miss = missingIngs(r, s.held);
+  if (miss.length !== 1) return null;
+  return <p className="one-away small">1 item away: {ingLabel(miss[0])}</p>;
 }
 
 /** Adds an item, merging with a matching row (same catalogue item, name and best-before date). */

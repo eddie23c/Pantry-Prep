@@ -13,7 +13,7 @@ const HOUSE: [keyof House, string, string][] = [
 ];
 
 export function Onboarding() {
-  const { state, update, go, toast } = useApp();
+  const { state, update, go, openSheet } = useApp();
   const [step, setStep] = useState(0);
   const root = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -29,13 +29,14 @@ export function Onboarding() {
     heading.current?.focus();
   }, [step]);
 
+  // A new store opens straight onto the camera: one photo of the cupboard is the quickest way to a first result.
   const finish = (keepExample: boolean) => {
     update((s: AppState) => {
       s.onboarded = true;
       if (!keepExample) { s.items = []; s.example = false; s.picked = []; }
     });
-    go(keepExample ? "home" : "store");
-    if (!keepExample) toast("Tap + to scan or add your first food");
+    go("home");
+    if (!keepExample) openSheet({ kind: "add", mode: "scan" });
   };
   const h = state.house, tg = targets(h);
 
@@ -48,7 +49,7 @@ export function Onboarding() {
             <div className="ob-hero"><img src="./icon.svg" alt="" width={96} height={96} /><span className="ob-wm">Pantry Prep</span></div>
             <h1 id="ob-h" ref={heading} tabIndex={-1}>Be ready for three days</h1>
             <p>If shops, power or water stop for a few days, would your home have enough to eat and drink? Pantry Prep helps you build a store that lasts, following the UK Government's <b>Be Ready</b> advice.</p>
-            <ul className="ob-points"><li>See how many days your food and water last</li><li>Get a shopping list that fills the gaps</li><li>Find meals you can make without power, and print recipe cards</li></ul>
+            <ul className="ob-points"><li>Photograph your cupboard and see how many days your food and water last</li><li>Get a shopping list that fills the gaps</li><li>Find meals you can make without power, and print recipe cards</li></ul>
             <p className="small muted">Free to use, with no limit on how much you store. Everything stays on this phone. No account, no sign-up.</p>
             <button className="btn primary block" onClick={() => setStep(1)}>Get started</button>
           </>

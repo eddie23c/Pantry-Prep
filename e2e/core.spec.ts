@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { CORS, OFF_BEANS, onboard, PHOTO, SCAN_REPLY, tab } from "./helpers";
+import { CORS, OFF_BEANS, onboard, PHOTO, SCAN_REPLY, settings, tab } from "./helpers";
 
 test("first visit: welcome screens, then an empty store", async ({ page }) => {
   await page.goto("./");
@@ -9,7 +9,11 @@ test("first visit: welcome screens, then an empty store", async ({ page }) => {
   await page.getByRole("radio", { name: "7 days" }).click();
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("button", { name: "Start my store" }).click();
-  await expect(page.getByRole("heading", { name: "Food store" })).toBeVisible();
+  // A new store opens straight onto the photo scan, with tips for a good photo.
+  await expect(page.getByRole("tab", { name: "Photo" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByText("Turn labels and dates to face the camera")).toBeVisible();
+  await page.getByRole("button", { name: "Close" }).click();
+  await expect(page.getByRole("heading", { name: "Photograph your food" })).toBeVisible();
   await expect(page.locator("#house-label")).toHaveText("4 people · 7 days");
   await page.reload();
   await expect(page.locator(".onboard")).toHaveCount(0);
@@ -122,7 +126,7 @@ test("web reminders: use-by dates go to a calendar file", async ({ page }) => {
 
 test("allergies hide recipes that may contain them", async ({ page }) => {
   await onboard(page, { example: true });
-  await tab(page, "Prepare");
+  await settings(page);
   await page.getByRole("button", { name: "Change" }).click();
   await page.getByRole("button", { name: "Fish" }).click();
   await page.getByRole("button", { name: "Done" }).click();
@@ -138,9 +142,9 @@ test("kit check date is saved", async ({ page }) => {
   await expect(page.locator(".kit-check")).toContainText("Last checked");
 });
 
-test("privacy, terms and accessibility open from the Prepare tab and by link", async ({ page }) => {
+test("privacy, terms and accessibility open from Settings and by link", async ({ page }) => {
   await onboard(page);
-  await tab(page, "Prepare");
+  await settings(page);
   await page.getByRole("link", { name: /Privacy/ }).click();
   await expect(page.getByRole("dialog", { name: "Privacy" })).toContainText("Your store stays on your phone");
   await page.getByRole("button", { name: "Close" }).click();
@@ -151,8 +155,10 @@ test("privacy, terms and accessibility open from the Prepare tab and by link", a
 test("printable cards open with a stock list and QR code", async ({ page, context }) => {
   await onboard(page, { example: true });
   await tab(page, "Prepare");
-  const [popup] = await Promise.all([context.waitForEvent("page"), page.getByRole("button", { name: "Download cards to print" }).click()]);
+  const [popup] = await Promise.all([context.waitForEvent("page"), page.getByRole("button", { name: "Print my emergency pack" }).click()]);
   await expect(popup.getByRole("heading", { name: "Our emergency store" })).toBeVisible();
+  await expect(popup.getByRole("heading", { name: "Meal plan for 3 days" })).toBeVisible();
+  await expect(popup.getByRole("heading", { name: "Useful numbers" })).toBeVisible();
   await expect(popup.getByRole("img", { name: /QR code/ })).toBeVisible();
 });
 
@@ -184,6 +190,9 @@ test("photo scan: pile photo, invite code, review the list, add to store", async
   await page.getByRole("button", { name: "More Tuna chunks" }).click();
   await page.getByRole("checkbox", { name: "Keep Mystery tin" }).uncheck();
   await page.getByRole("button", { name: "Add 2 items to store" }).click();
+  // Adding lands on the Dashboard, showing how far days covered went up.
+  await expect(page.locator(".card.hero .gain")).toContainText("Food now lasts");
+  await tab(page, "Store");
   await expect(page.locator("#screen-store [data-item]", { hasText: "Tuna chunks" })).toContainText("4");
   await expect(page.locator("#screen-store [data-item]", { hasText: "Mystery tin" })).toHaveCount(0);
   // The code is remembered, so the next scan goes straight through.
@@ -226,7 +235,7 @@ test("tester: compare models on one photo, pick the most accurate, see the tally
     ] } });
   });
   await onboard(page);
-  await tab(page, "Prepare");
+  await settings(page);
   await page.getByText("Testing: compare scan models").click();
   await page.getByLabel("Tester code").fill("taste");
   await page.getByRole("button", { name: "Turn on compare scans" }).click();
@@ -241,8 +250,9 @@ test("tester: compare models on one photo, pick the most accurate, see the tally
   expect(votes).toEqual(["claude-opus-5-5"]);
   await expect(page.getByText("Found 1 product")).toBeVisible();
   await page.getByRole("button", { name: "Add 1 item to store" }).click();
+  await tab(page, "Store");
   await expect(page.locator("#screen-store [data-item]", { hasText: "Tuna chunks" })).toContainText("5");
-  await tab(page, "Prepare");
+  await settings(page);
   await page.getByText("Testing: compare scan models").click();
   await page.getByRole("button", { name: "Show results so far" }).click();
   await expect(page.getByRole("row", { name: /Opus 5\.5/ })).toContainText("5.5");
@@ -251,8 +261,8 @@ test("tester: compare models on one photo, pick the most accurate, see the tally
 
 test("own API key can be saved and removed", async ({ page }) => {
   await onboard(page);
-  await tab(page, "Prepare");
-  await page.getByText("Use your own Anthropic API key instead").click();
+  await settings(page);
+  await page.getByText("Advanced: use your own Anthropic API key").click();
   await page.getByLabel("Anthropic API key").fill("not-a-key");
   await page.getByRole("button", { name: "Save key" }).click();
   await expect(page.getByText("doesn't look like an Anthropic API key")).toBeVisible();
@@ -265,14 +275,14 @@ test("own API key can be saved and removed", async ({ page }) => {
 
 test("clear the example store, then back up and restore", async ({ page }) => {
   await onboard(page, { example: true });
-  await tab(page, "Prepare");
+  await settings(page);
   const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Save a backup file" }).click()]);
   const file = await download.path();
   await tab(page, "Store");
   await page.getByRole("button", { name: "Clear example" }).click();
   await page.getByRole("button", { name: "Clear", exact: true }).click();
   await expect(page.locator("#screen-store [data-item]")).toHaveCount(0);
-  await tab(page, "Prepare");
+  await settings(page);
   await page.locator("#restore-input").setInputFiles(file);
   await expect(page.getByRole("status")).toHaveText("Store restored from backup");
   await tab(page, "Store");
@@ -285,4 +295,18 @@ test("tick a kit item by hand and it survives a reload", async ({ page }) => {
   await page.getByLabel("Torch (battery or wind-up)").check();
   await page.reload();
   await expect(page.getByLabel("Torch (battery or wind-up)")).toBeChecked();
+});
+
+test("recipes: a meal plan from the store, and a missing item goes on the Top up list", async ({ page }) => {
+  await onboard(page, { example: true });
+  await tab(page, "Recipes");
+  await expect(page.locator("#meal-plan")).toContainText("Day 3");
+  await expect(page.locator("#meal-plan summary")).toContainText(/\d+ of 9 meals/);
+  const away = page.locator("#screen-recipes .rcard", { has: page.locator(".one-away") }).first();
+  await away.click();
+  await page.getByRole("button", { name: "Add what's missing to my Top up list" }).click();
+  await expect(page.locator(".toast")).toContainText("to your Top up list");
+  await page.getByRole("button", { name: "Close" }).click();
+  await tab(page, "Dashboard");
+  await expect(page.locator(".row-item", { hasText: /For / }).first()).toBeVisible();
 });

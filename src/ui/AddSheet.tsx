@@ -8,6 +8,7 @@ import { kitFrom, normalise, samplePrompt, type ScannedItem } from "../scanResul
 import { fromCat, uid } from "../storage";
 import { isIsoDate, todayIso } from "../dates";
 import { addItem, fmt, GroupDot, GSHORT, plural } from "./common";
+import { daysCovered } from "../calc";
 import { Sheet } from "./Sheets";
 import { useApp, type AddMode } from "./appState";
 import "./scan.css";
@@ -110,7 +111,7 @@ const SAMPLE_ERRORS: Record<string, string> = {
 type Route = "hosted" | "key" | "sample";
 
 function ScanPane({ onMissing }: { onMissing: () => void }) {
-  const { state, update, closeSheet, go, toast } = useApp();
+  const { state, update, closeSheet, go, toast, setGain } = useApp();
   const sample = useSampleAvailable();
   const hasKey = !!getApiKey();
   // Your own key wins if you saved one; otherwise the Pantry Prep scanner; otherwise Claude (inside a Claude artifact).
@@ -125,6 +126,7 @@ function ScanPane({ onMissing }: { onMissing: () => void }) {
   const [busy, setBusy] = useState<AbortController | null>(null);
   const [left, setLeft] = useState<number | null>(null);
   const [needCode, setNeedCode] = useState(false);
+  const [dateOpen, setDateOpen] = useState<Set<number>>(() => new Set());
   const codeInput = useRef<HTMLInputElement>(null);
   const urls = useMemo(() => files.map((f) => URL.createObjectURL(f)), [files]);
   useEffect(() => () => urls.forEach((u) => URL.revokeObjectURL(u)), [urls]);
@@ -136,10 +138,10 @@ function ScanPane({ onMissing }: { onMissing: () => void }) {
       <div className="drop">{CAMERA_ICON}
         {sample.ok === null ? <b>Checking photo scanning…</b> : (
           <>
-            <b>Turn on photo scanning</b>
-            <span className="small muted">Photo scanning uses Claude. Add your own Anthropic API key once and it stays on this device.</span>
-            <button className="btn primary" onClick={() => { closeSheet(); go("prepare"); setTimeout(() => { document.getElementById("key-card")?.scrollIntoView({ block: "start" }); document.getElementById("key-input")?.focus(); }, 50); }}>Add API key</button>
-            <button className="btn" onClick={onMissing}>Search the food list instead</button>
+            <b>Photo scanning is not switched on yet</b>
+            <span className="small muted">You can still add food from the list in a few taps. Testers with an Anthropic API key can turn scanning on in Settings.</span>
+            <button className="btn primary" onClick={onMissing}>Search the food list</button>
+            <button className="btn" onClick={() => { closeSheet(); go("settings"); setTimeout(() => { document.getElementById("key-card")?.scrollIntoView({ block: "start" }); document.getElementById("key-input")?.focus(); }, 50); }}>I have an API key</button>
           </>
         )}
       </div>
@@ -182,14 +184,16 @@ function ScanPane({ onMissing }: { onMissing: () => void }) {
     }
   };
   function showResult(data: unknown) {
-    const items = normalise(data);
+    // Items Claude was unsure about go to the top, so they get checked first.
+    const rank = { low: 0, medium: 1, high: 2 } as Record<string, number>;
+    const items = normalise(data).sort((a, b) => (rank[a.conf] ?? 1) - (rank[b.conf] ?? 1));
     const seen = kitFrom(data).filter((k) => !state.kit[k.id]);
     if (seen.length) update((s) => { for (const k of seen) s.kit[k.id] = "photo"; });
     setScanned(items);
     const unsure = items.filter((i) => i.conf === "low").length;
     const kitMsg = seen.length ? ` Ticked off on your kit list: ${seen.map((k) => k.label.split(" (")[0]).join(", ")}.` : "";
     setMsg((items.length
-      ? `Found ${plural(items.length, "product", "products")}${unsure ? `, ${unsure} to check` : ""}${items.some((i) => i.bb) ? `, and read ${plural(items.filter((i) => i.bb).length, "date", "dates")}` : ""}. Fix names, counts and dates, untick anything wrong, then add. Items with no date get an estimate you can change later.`
+      ? `Found ${plural(items.length, "product", "products")}${unsure ? `, ${unsure} to check` : ""}${items.some((i) => i.bb) ? `, and read ${plural(items.filter((i) => i.bb).length, "date", "dates")}` : ""}. Check anything marked “check”, untick anything wrong, then add. Dates are optional: we estimate any you skip.`
       : "No food found. Try a closer photo with labels facing the camera.") + kitMsg);
   }
   const pick = (model: string) => {
@@ -204,12 +208,13 @@ function ScanPane({ onMissing }: { onMissing: () => void }) {
   const edit = (i: number, fn: (s: ScannedItem) => void) => setScanned((all) => (all || []).map((s, n) => { if (n !== i) return s; const c = { ...s }; fn(c); return c; }));
   const addChosen = (again: boolean) => {
     const chosen = list.filter((s) => s.keep);
+    const before = daysCovered(state).days;
     const today = todayIso();
     update((st) => { for (const s of chosen) addItem(st, { uid: uid(), cat: s.cat, name: s.name, pack: s.pack, group: s.group, kind: s.kind, kcal: s.kcal, protein: s.protein, fibre: s.fibre, portions: s.portions, litres: s.litres, count: s.count, added: today, ...(s.bb ? { bb: s.bb } : {}) }); });
     const dated = chosen.filter((s) => s.bb).length;
     toast(`Added ${plural(chosen.length, "item", "items")} from your photos${dated ? `, ${dated} with dates` : ""}`);
     if (again) { setFiles([]); setScanned(null); setCompared(null); setMsg("Added. Photograph the next shelf or pile."); }
-    else { closeSheet(); go("store"); }
+    else { setGain(before); closeSheet(); go("home"); }
   };
 
   return (
@@ -218,6 +223,13 @@ function ScanPane({ onMissing }: { onMissing: () => void }) {
         <div className="drop">{CAMERA_ICON}
           <b>Photograph a pile of food</b>
           <span className="small muted">Pile it on a table or open the cupboard, labels facing you, and take one photo per shelf or pile. Claude finds every item and you check the list. Torches, radios and first aid kits are ticked off your Be Ready list too.</span>
+          {!state.items.length && !files.length && (
+            <ul className="scan-tips small">
+              <li>Lay food out in one layer, or open the cupboard door wide</li>
+              <li>Turn labels and dates to face the camera</li>
+              <li>Good light, and step back until everything fits</li>
+            </ul>
+          )}
           <div className="scan-pick">
             <label className="file-label" htmlFor="photo-camera">{files.length ? "Add another photo" : "Take a photo"}
               <input type="file" id="photo-camera" accept="image/*" capture="environment" disabled={files.length >= max} onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />
@@ -257,7 +269,7 @@ function ScanPane({ onMissing }: { onMissing: () => void }) {
           {busy && <button className="btn block" onClick={() => busy.abort()}>Stop</button>}
         </>
       )}
-      <p className="status" aria-live="polite">{msg}</p>
+      <p className={`status${scanned && list.length ? " pinned" : ""}`} aria-live="polite">{msg}</p>
       {compared && <CompareResults results={compared} onPick={pick} />}
       {scanned && (
         <>
@@ -270,10 +282,10 @@ function ScanPane({ onMissing }: { onMissing: () => void }) {
                     <div className="row-main">
                       <input type="text" value={s.name} aria-label="Item name" onChange={(e) => edit(i, (x) => { x.name = e.target.value.slice(0, 80); })} />
                       <span className="s">{s.pack ? `${s.pack} · ` : ""}{GROUPS[s.group].label}{s.cat ? "" : " · estimate"} {s.conf === "low" ? <span className="conf low">check</span> : <span className={`conf ${s.conf}`}>{s.conf}</span>}</span>
-                      <label className="scan-bb">
+                      {s.bb || dateOpen.has(i) ? <label className="scan-bb">
                         <span>Best before</span>
                         <input type="date" value={s.bb || ""} aria-label={`Best-before date for ${s.name}`} onChange={(e) => { const v = e.target.value; edit(i, (x) => { if (isIsoDate(v)) x.bb = v; else delete x.bb; }); }} />
-                      </label>
+                      </label> : <button type="button" className="link-btn scan-add-date" onClick={() => setDateOpen((d) => new Set(d).add(i))} aria-label={`Add date for ${s.name}`}>Add date</button>}
                     </div>
                     <div className="stepper">
                       <button onClick={() => edit(i, (x) => { x.count = Math.max(1, x.count - 1); })} aria-label={`Fewer ${s.name}`}>−</button>
