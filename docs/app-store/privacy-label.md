@@ -23,7 +23,7 @@ Everything else is **not collected**:
 - Barcode numbers: sent to Open Food Facts to look up a product. A product barcode is not data
   about the person, and nothing identifying is sent with it. Not declared.
 - Reminders: scheduled on the phone, no server.
-- No analytics, crash reporting, adverts, accounts, contact details, location or identifiers.
+- No analytics, crash reporting, adverts, accounts, contact details or location. The only identifier is the scan device id (below).
 
 ## Tracking
 
@@ -36,11 +36,21 @@ advertising or analytics SDKs. It never shows the App Tracking Transparency prom
 not linked, no tracking) and declares the UserDefaults and file timestamp API reasons the
 Capacitor plugins use.
 
+## Scan limits (since the scanner moved to the Cloudflare worker)
+
+The worker counts photos against a random device id and the IP address, and deletes the counts at
+the next midnight UTC. Cloudflare request logs (with IP) last a few days. Apple counts data kept
+beyond the request as "collected", so the cautious answer is to also declare:
+
+| Data type | Collected? | Linked to the user? | Used for tracking? | Purposes |
+| --- | --- | --- | --- | --- |
+| Device ID | Yes, only when the person uses photo scanning | No | No | App Functionality |
+
+Feedback opens the person's own email app or GitHub, outside the app, so it is not declared.
+
 ## Before submitting
 
-- The in-app privacy notice (`src/legal.ts`) was written for the website. Add a short iPhone
-  section: data kept in the app's storage, reminders on the phone, and deleting the app removes
-  everything. Do this together with the photo scan change, which also edits that notice.
-- If the photo scan moves to a Pantry Prep server (proxy), say so in the notice and confirm here
-  that the server keeps no photos and no logs that identify people. If it keeps logs with IP
-  addresses, declare Diagnostics or Other Data as well.
+- The privacy notice (`src/legal.ts`, also built as `privacy.html`) now has an iPhone section and
+  describes the scanner, its limits and logs. Re-check it against these answers if anything changes.
+- Privacy Policy URL: https://eddie23c.github.io/Pantry-Prep/privacy.html
+- Fill in `COMPANY` in `src/legal.ts` once the company is registered.
