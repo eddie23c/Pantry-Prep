@@ -18,6 +18,10 @@ export const SCAN_MODEL = "claude-opus-5-5";
 // uploads around 300 KB and each photo near 1,600 image tokens.
 const MAX_SIDE = 1400;
 export const MAX_PHOTOS = 3;
+// Upload size the app aims for. A busy shelf photo can come out bigger, so it is re-saved at
+// lower quality and then smaller until it fits. The worker refuses anything over about 1 MB.
+const TARGET_BYTES = 450_000;
+const STEPS: [number, number][] = [[MAX_SIDE, 0.8], [MAX_SIDE, 0.65], [1200, 0.6], [1000, 0.55]];
 
 export function getApiKey(): string {
   try {
@@ -40,18 +44,29 @@ export function looksLikeKey(key: string): boolean {
   return /^sk-ant-[A-Za-z0-9_-]{20,}$/.test(key.trim());
 }
 
-/** Shrinks a photo to at most MAX_SIDE pixels on its longest edge and returns base64 JPEG. */
+/**
+ * Shrinks a photo to at most MAX_SIDE pixels on its longest edge and returns base64 JPEG,
+ * re-saving smaller until it is under TARGET_BYTES (or the smallest step is reached).
+ */
 export async function toJpegBase64(file: Blob): Promise<string> {
   const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.round(bitmap.width * scale);
-  canvas.height = Math.round(bitmap.height * scale);
-  canvas.getContext("2d")!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  bitmap.close();
-  const blob: Blob = await new Promise((resolve, reject) =>
-    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Could not read photo"))), "image/jpeg", 0.8),
-  );
+  let blob: Blob | null = null;
+  try {
+    for (const [side, quality] of STEPS) {
+      const scale = Math.min(1, side / Math.max(bitmap.width, bitmap.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(bitmap.width * scale);
+      canvas.height = Math.round(bitmap.height * scale);
+      canvas.getContext("2d")!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      blob = await new Promise<Blob>((resolve, reject) =>
+        canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Could not read photo"))), "image/jpeg", quality),
+      );
+      if (blob.size <= TARGET_BYTES) break;
+    }
+  } finally {
+    bitmap.close();
+  }
+  if (!blob) throw new Error("Could not read photo");
   const bytes = new Uint8Array(await blob.arrayBuffer());
   let bin = "";
   for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
@@ -60,7 +75,8 @@ export async function toJpegBase64(file: Blob): Promise<string> {
 
 export type ScanErrorCode =
   | "no_key" | "bad_key" | "rate_limited" | "refused" | "network" | "failed"
-  | "code_needed" | "bad_code" | "daily_limit" | "busy" | "too_big" | "bad_tester" | "compare_off";
+  | "code_needed" | "bad_code" | "daily_limit" | "busy" | "too_big" | "bad_tester" | "compare_off"
+  | "slow_down" | "human_check";
 
 export class ScanError extends Error {
   constructor(public code: ScanErrorCode, message: string, public remaining: number | null = null) {
@@ -101,7 +117,68 @@ export interface HostedResult {
 export const getTesterCode = () => store(TESTER_STORE);
 export const setTesterCode = (code: string) => store(TESTER_STORE, code.trim());
 
-const KNOWN: ScanErrorCode[] = ["code_needed", "bad_code", "daily_limit", "busy", "too_big", "refused", "rate_limited", "bad_tester", "compare_off"];
+const KNOWN: ScanErrorCode[] = ["code_needed", "bad_code", "daily_limit", "busy", "too_big", "refused", "rate_limited", "bad_tester", "compare_off", "slow_down", "human_check"];
+
+/** Cloudflare Turnstile site key, set at build time. Empty means the person check is off. */
+export const TURNSTILE_SITE_KEY: string = (import.meta.env.VITE_TURNSTILE_SITE_KEY as string | undefined) || "";
+
+type Turnstile = {
+  render(el: HTMLElement, opts: Record<string, unknown>): string;
+  execute(id: string): void;
+  reset(id: string): void;
+};
+let turnstileReady: Promise<Turnstile> | null = null;
+let widgetId = "";
+let pending: ((token: string) => void) | null = null;
+
+function loadTurnstile(): Promise<Turnstile> {
+  turnstileReady ??= new Promise<Turnstile>((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+    s.async = true;
+    s.onload = () => {
+      const ts = (window as unknown as { turnstile?: Turnstile }).turnstile;
+      if (ts) resolve(ts); else reject(new Error("no turnstile"));
+    };
+    s.onerror = () => { turnstileReady = null; reject(new Error("no turnstile")); };
+    document.head.appendChild(s);
+  });
+  return turnstileReady;
+}
+
+/**
+ * Gets a fresh Turnstile token: an invisible check that a person, not a script, is scanning.
+ * It only shows a tick box in the rare case Cloudflare is unsure. Returns "" when the check
+ * is off or cannot load, and the worker then decides (it refuses if it needs a token).
+ */
+export async function humanToken(): Promise<string> {
+  if (!TURNSTILE_SITE_KEY) return "";
+  try {
+    const ts = await loadTurnstile();
+    if (!widgetId) {
+      const box = document.createElement("div");
+      box.id = "human-check";
+      box.style.cssText = "position:fixed;left:50%;bottom:96px;transform:translateX(-50%);z-index:1000";
+      document.body.appendChild(box);
+      widgetId = ts.render(box, {
+        sitekey: TURNSTILE_SITE_KEY,
+        execution: "execute",
+        appearance: "interaction-only",
+        action: "scan",
+        callback: (t: string) => { pending?.(t); pending = null; },
+        "error-callback": () => { pending?.(""); pending = null; },
+        "expired-callback": () => ts.reset(widgetId),
+      });
+    } else ts.reset(widgetId);
+    return await new Promise<string>((resolve) => {
+      const timer = setTimeout(() => { pending = null; resolve(""); }, 30_000);
+      pending = (t) => { clearTimeout(timer); resolve(t); };
+      ts.execute(widgetId);
+    });
+  } catch {
+    return "";
+  }
+}
 
 /** Posts JSON to the scan worker and returns the reply, or throws a ScanError. */
 async function post(path: string, payload: unknown, signal?: AbortSignal): Promise<any> {
@@ -130,7 +207,7 @@ async function post(path: string, payload: unknown, signal?: AbortSignal): Promi
 /** Sends the photos to the Pantry Prep scan worker. */
 export async function scanHosted(files: Blob[], signal?: AbortSignal): Promise<HostedResult> {
   const images = await Promise.all(files.slice(0, MAX_PHOTOS).map(toJpegBase64));
-  const body = await post("/scan", { device: deviceId(), code: getInviteCode(), images }, signal);
+  const body = await post("/scan", { device: deviceId(), code: getInviteCode(), images, human: await humanToken() }, signal);
   return { data: body, remaining: typeof body.remaining === "number" ? body.remaining : null };
 }
 
@@ -154,7 +231,7 @@ export interface Tally {
 /** Testers only: one photo through every compare model at once. */
 export async function scanCompare(file: Blob, signal?: AbortSignal): Promise<{ results: CompareRun[]; remaining: number | null }> {
   const images = [await toJpegBase64(file)];
-  const body = await post("/compare", { device: deviceId(), code: getInviteCode(), tester: getTesterCode(), images }, signal);
+  const body = await post("/compare", { device: deviceId(), code: getInviteCode(), tester: getTesterCode(), images, human: await humanToken() }, signal);
   return { results: Array.isArray(body.results) ? body.results : [], remaining: typeof body.remaining === "number" ? body.remaining : null };
 }
 

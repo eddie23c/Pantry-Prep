@@ -97,6 +97,8 @@ const KEY_ERRORS: Record<string, string> = {
   network: "No connection. Photo scanning needs the internet, but you can still add food by hand.",
   daily_limit: "That's all the photo scans for today on this phone. They reset at midnight. You can still search or scan barcodes.",
   busy: "Photo scanning is full for today. Try again tomorrow, or search or scan barcodes for now.",
+  slow_down: "That's a lot of scans in a few minutes. Take a short break and try again in 10 minutes.",
+  human_check: "We couldn't check you're a person, not a robot. Try again, and tick the box if one appears.",
   too_big: `Up to ${MAX_PHOTOS} photos per scan.`, bad_code: "That invite code is not right. Check it and try again.",
   code_needed: "Enter the invite code you were given to start scanning.",
   bad_tester: "Your tester code is not right. Check it on the Prepare tab.", compare_off: "Model comparison is not turned on in the scanner yet.",

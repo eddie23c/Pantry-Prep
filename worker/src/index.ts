@@ -7,7 +7,10 @@
 // models side by side (COMPARE_MODELS), pick the most accurate list, and see a running tally.
 import Anthropic from "@anthropic-ai/sdk";
 import { SCAN_SCHEMA, scanPrompt } from "../../src/scanPrompt";
-import { allowedOrigin, codeMatches, compareModels, costUsd, dayKey, decideTake, parseScanRequest, type Limit } from "./rules";
+import {
+  allowedOrigin, burstKey, codeMatches, compareModels, costUsd, dayKey, decideTake, deviceAllowance, maxBodyChars, monthKey,
+  parseScanRequest, spendUsd, underSpendCaps, type Limit, type Plan,
+} from "./rules";
 
 export interface Env {
   ANTHROPIC_API_KEY: string;
@@ -26,6 +29,16 @@ export interface Env {
   COMPARE_MODELS?: string;
   TESTER_DAILY_COMPARES?: string;
   TOTAL_DAILY_COMPARES?: string;
+  /** Photos one internet address may send in any BURST_MINUTES window. */
+  IP_BURST_PHOTOS?: string;
+  BURST_MINUTES?: string;
+  /** Spending guard in US dollars: no Claude calls once today's or this month's scans cost this much. */
+  DAILY_SPEND_USD?: string;
+  MONTHLY_SPEND_USD?: string;
+  /** Daily photos for a paid phone, once a paid tier exists (see deviceAllowance). */
+  PLUS_DAILY_PHOTOS?: string;
+  /** Cloudflare Turnstile secret. Set = every scan must pass the invisible "are you a person" check. */
+  TURNSTILE_SECRET?: string;
   QUOTA: DurableObjectNamespace;
 }
 
@@ -45,6 +58,45 @@ async function quota(env: Env, op: "take" | "give", limits: Limit[], n: number):
   return res.json();
 }
 
+/** Today's and this month's spend on Claude, in US dollars, kept in the "spend" instance. */
+async function spend(env: Env, op: "get" | "add", usd = 0): Promise<{ day: number; month: number }> {
+  const stub = env.QUOTA.get(env.QUOTA.idFromName("spend"));
+  const now = new Date();
+  const res = await stub.fetch("https://quota/spend-" + op, { method: "POST", body: JSON.stringify({ day: dayKey(now), month: monthKey(now), usd }) });
+  return res.json();
+}
+
+const money = (v: string | undefined, d: number) => (Number.isFinite(Number(v)) && Number(v) >= 0 ? Number(v) : d);
+
+/** True if the spending caps leave room for another Claude call. */
+async function canSpend(env: Env): Promise<boolean> {
+  const spent = await spend(env, "get");
+  return underSpendCaps(spent, { day: money(env.DAILY_SPEND_USD, 3), month: money(env.MONTHLY_SPEND_USD, 25) });
+}
+
+/**
+ * Checks the Turnstile token with Cloudflare. Skipped (passes) when no secret is set, so the
+ * worker still runs before Eddie has made the Turnstile keys.
+ */
+async function isHuman(env: Env, token: string, ip: string): Promise<boolean> {
+  if (!env.TURNSTILE_SECRET) return true;
+  if (!token) return false;
+  try {
+    const form = new FormData();
+    form.append("secret", env.TURNSTILE_SECRET);
+    form.append("response", token);
+    if (ip !== "unknown") form.append("remoteip", ip);
+    const res = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", { method: "POST", body: form });
+    const out = (await res.json()) as { success?: boolean };
+    return out.success === true;
+  } catch {
+    return false;
+  }
+}
+
+const HUMAN_FAIL = { error: "human_check", message: "Could not check this is a person. Try again." };
+const BUSY = { error: "busy", message: "Photo scanning is full for today" };
+
 async function votes(env: Env, op: "record" | "vote" | "tally", body: unknown): Promise<any> {
   const stub = env.QUOTA.get(env.QUOTA.idFromName("votes"));
   const res = await stub.fetch("https://quota/" + op, { method: "POST", body: JSON.stringify(body) });
@@ -54,7 +106,7 @@ async function votes(env: Env, op: "record" | "vote" | "tally", body: unknown): 
 const effortOf = (env: Env) => (["low", "medium", "high"].includes(env.SCAN_EFFORT) ? env.SCAN_EFFORT : "medium") as "low" | "medium" | "high";
 
 /** One Claude call. `fallback` lets a declined request run on another model (not used when comparing). */
-async function scanOnce(client: Anthropic, model: string, effort: "low" | "medium" | "high", images: string[], fallback: boolean) {
+async function scanOnce(env: Env, client: Anthropic, model: string, effort: "low" | "medium" | "high", images: string[], fallback: boolean) {
   const started = Date.now();
   const response = await client.beta.messages.create({
     model,
@@ -75,6 +127,7 @@ async function scanOnce(client: Anthropic, model: string, effort: "low" | "mediu
   const { input_tokens: input, output_tokens: output } = response.usage;
   // One log line per call, visible in the Cloudflare dashboard, for the real cost per scan.
   console.log(JSON.stringify({ scan: { photos: images.length, model: response.model, stop: response.stop_reason, input, output, seconds } }));
+  await spend(env, "add", spendUsd(response.model, input, output));
   if (response.stop_reason === "refusal") return { refused: true as const, model: response.model, seconds, input, output };
   const text = response.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
   const data = JSON.parse(text) as { food: unknown[]; kit: unknown[] };
@@ -105,13 +158,19 @@ export default {
     if (!origin) return json({ error: "forbidden", message: "This site may not use the scanner" }, 403, null);
     if (!env.ANTHROPIC_API_KEY) return json({ error: "failed", message: "Scanner not set up yet" }, 503, origin);
 
+    // Refuse oversized uploads before reading them: the most photos any route takes, plus JSON.
+    const limit = maxBodyChars(Math.max(int(env.PHOTOS_PER_SCAN, 3), 1));
+    if (Number(req.headers.get("content-length") || 0) > limit) return json({ error: "too_big", message: "Upload too large" }, 413, origin);
     let body: unknown;
     try {
-      body = await req.json();
+      const text = await req.text();
+      if (text.length > limit) return json({ error: "too_big", message: "Upload too large" }, 413, origin);
+      body = JSON.parse(text);
     } catch {
       return json({ error: "bad_request", message: "Expected JSON" }, 400, origin);
     }
-    if (url.pathname !== "/scan") return tester(url.pathname, body as Record<string, unknown>, env, origin);
+    const ip = req.headers.get("cf-connecting-ip") || "unknown";
+    if (url.pathname !== "/scan") return tester(url.pathname, body as Record<string, unknown>, env, origin, ip);
     const parsed = parseScanRequest(body, int(env.PHOTOS_PER_SCAN, 3));
     if ("error" in parsed) return json({ error: parsed.error, message: parsed.message }, parsed.status, origin);
 
@@ -120,22 +179,28 @@ export default {
       if (!codeMatches(parsed.code, env.ACCESS_CODE)) return json({ error: "bad_code", message: "That invite code is not right" }, 401, origin);
     }
 
-    const ip = req.headers.get("cf-connecting-ip") || "unknown";
+    if (!(await isHuman(env, parsed.human, ip))) return json(HUMAN_FAIL, 403, origin);
+    if (!(await canSpend(env))) return json(BUSY, 429, origin);
+
+    // Paid tier hook: every phone is "free" until a paid plan exists.
+    const plan: Plan = "free";
+    const deviceMax = deviceAllowance(plan, int(env.DEVICE_DAILY_PHOTOS, 12), int(env.PLUS_DAILY_PHOTOS, 60));
     const limits: Limit[] = [
-      { key: `device:${parsed.device}`, max: int(env.DEVICE_DAILY_PHOTOS, 12), error: "daily_limit" },
+      { key: `device:${parsed.device}`, max: deviceMax, error: "daily_limit" },
       { key: `ip:${ip}`, max: int(env.IP_DAILY_PHOTOS, 36), error: "daily_limit" },
+      { key: `burst:${ip}:${burstKey(new Date(), int(env.BURST_MINUTES, 10) || 10)}`, max: int(env.IP_BURST_PHOTOS, 9), error: "slow_down" },
       { key: "total", max: int(env.TOTAL_DAILY_PHOTOS, 300), error: "busy" },
     ];
     const n = parsed.images.length;
     const taken = await quota(env, "take", limits, n);
     if (!taken.ok) {
-      const message = taken.error === "busy" ? "Photo scanning is full for today" : "No photo scans left today on this phone";
+      const message = taken.error === "busy" ? BUSY.message : taken.error === "slow_down" ? "Too many scans in a few minutes" : "No photo scans left today on this phone";
       return json({ error: taken.error, message, remaining: taken.remaining }, 429, origin);
     }
 
     const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, baseURL: env.ANTHROPIC_BASE_URL || undefined, maxRetries: 1 });
     try {
-      const r = await scanOnce(client, env.SCAN_MODEL || "claude-haiku-5-5", effortOf(env), parsed.images, true);
+      const r = await scanOnce(env, client, env.SCAN_MODEL || "claude-haiku-5-5", effortOf(env), parsed.images, true);
       if (r.refused) {
         await quota(env, "give", limits, n);
         return json({ error: "refused", message: "Claude could not scan these photos", remaining: taken.remaining + n }, 422, origin);
@@ -156,7 +221,7 @@ function logError(err: unknown) {
 }
 
 /** Compare scans, votes and the tally. Only for people with the tester code. */
-async function tester(path: string, b: Record<string, unknown>, env: Env, origin: string): Promise<Response> {
+async function tester(path: string, b: Record<string, unknown>, env: Env, origin: string, ip: string): Promise<Response> {
   if (!env.TESTER_CODE) return json({ error: "compare_off", message: "Model comparison is not turned on" }, 403, origin);
   if (typeof b.tester !== "string" || !codeMatches(b.tester, env.TESTER_CODE)) return json({ error: "bad_tester", message: "That tester code is not right" }, 401, origin);
   const models = compareModels(env.COMPARE_MODELS);
@@ -171,6 +236,8 @@ async function tester(path: string, b: Record<string, unknown>, env: Env, origin
   // /compare: one photo through every model at once.
   const parsed = parseScanRequest(b, 1);
   if ("error" in parsed) return json({ error: parsed.error, message: parsed.error === "too_big" ? "Compare one photo at a time" : parsed.message }, parsed.status, origin);
+  if (!(await isHuman(env, parsed.human, ip))) return json(HUMAN_FAIL, 403, origin);
+  if (!(await canSpend(env))) return json(BUSY, 429, origin);
   const limits: Limit[] = [
     { key: `compare:${parsed.device}`, max: int(env.TESTER_DAILY_COMPARES, 20), error: "daily_limit" },
     { key: "compare-total", max: int(env.TOTAL_DAILY_COMPARES, 40), error: "busy" },
@@ -179,7 +246,7 @@ async function tester(path: string, b: Record<string, unknown>, env: Env, origin
   if (!taken.ok) return json({ error: taken.error, message: "No compare scans left today", remaining: taken.remaining }, 429, origin);
 
   const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, baseURL: env.ANTHROPIC_BASE_URL || undefined, maxRetries: 1 });
-  const settled = await Promise.allSettled(models.map((m) => scanOnce(client, m, effortOf(env), parsed.images, false)));
+  const settled = await Promise.allSettled(models.map((m) => scanOnce(env, client, m, effortOf(env), parsed.images, false)));
   const results = settled.map((s, i) => {
     const model = models[i];
     if (s.status === "rejected") { logError(s.reason); return { model, ok: false, error: "failed" }; }
@@ -212,6 +279,7 @@ export class Quota {
     const op = new URL(req.url).pathname.slice(1);
     const storage = this.state.storage;
     if (op === "record" || op === "vote" || op === "tally") return this.votes(op, await req.json());
+    if (op === "spend-get" || op === "spend-add") return this.spend(op, await req.json());
     const { day, limits, n } = (await req.json()) as { day: string; limits: Limit[]; n: number };
     if ((await storage.get<string>("day")) !== day) {
       await storage.deleteAll();
@@ -235,6 +303,26 @@ export class Quota {
       await storage.put(next);
     }
     return Response.json(result);
+  }
+
+  /**
+   * The "spend" instance: what Claude calls have cost, in US dollars, per day and per month.
+   * A few numbers a month, kept so the caps hold across restarts.
+   */
+  private async spend(op: string, body: { day: string; month: string; usd: number }): Promise<Response> {
+    const storage = this.state.storage;
+    const dayK = `day:${body.day}`;
+    const monthK = `month:${body.month}`;
+    const got = await storage.get<number>([dayK, monthK]);
+    let day = got.get(dayK) || 0;
+    let month = got.get(monthK) || 0;
+    const usd = Number(body.usd);
+    if (op === "spend-add" && Number.isFinite(usd) && usd > 0) {
+      day += usd;
+      month += usd;
+      await storage.put({ [dayK]: day, [monthK]: month });
+    }
+    return Response.json({ day, month });
   }
 
   /**
