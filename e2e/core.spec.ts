@@ -286,3 +286,17 @@ test("tick a kit item by hand and it survives a reload", async ({ page }) => {
   await page.reload();
   await expect(page.getByLabel("Torch (battery or wind-up)")).toBeChecked();
 });
+
+test("shopping list: opens shop searches for long-life food, and kit links go to Amazon", async ({ page }) => {
+  await onboard(page, { example: true });
+  await page.getByRole("button", { name: "Shop for this list at Tesco or Sainsbury's" }).click();
+  const find = page.locator("#shop-list a").first();
+  await expect(find).toHaveAttribute("href", /^https:\/\/www\.tesco\.com\/groceries\/en-GB\/search\?query=/);
+  await page.getByRole("button", { name: "Sainsbury's", exact: true }).click();
+  await expect(find).toHaveAttribute("href", /^https:\/\/www\.sainsburys\.co\.uk\/gol-ui\/SearchResults\//);
+  await page.getByRole("button", { name: "Close" }).click();
+  await tab(page, "Prepare");
+  await expect(page.getByRole("link", { name: "Find on Amazon ↗ for Battery or wind-up FM radio" })).toHaveAttribute("href", "https://www.amazon.co.uk/s?k=wind%20up%20FM%20radio");
+  await page.getByLabel("Battery or wind-up FM radio").check();
+  await expect(page.getByRole("link", { name: /fm radio on Amazon/ })).toHaveCount(0);
+});

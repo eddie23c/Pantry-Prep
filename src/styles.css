@@ -193,7 +193,7 @@ a { color: var(--brand); }
 .sheet-body > * { flex: none; }
 .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: var(--track); border-radius: 12px; padding: 3px; }
 .seg button { border: 0; background: none; padding: 9px; border-radius: 10px; font-weight: 800; font-size: .88rem; cursor: pointer; color: var(--muted); }
-.seg button[aria-selected="true"] { background: var(--card); color: var(--ink); box-shadow: var(--shadow); }
+.seg button[aria-selected="true"], .seg button[aria-pressed="true"] { background: var(--card); color: var(--ink); box-shadow: var(--shadow); }
 .search { display: flex; align-items: center; gap: 8px; background: var(--card); border-radius: 12px; padding: 0 12px; box-shadow: var(--shadow); }
 .search svg { width: 18px; height: 18px; color: var(--muted); flex: none; }
 .search input { border: 0; background: none; padding: 12px 0; font: 600 .95rem var(--font); color: var(--ink); width: 100%; min-width: 0; outline: none; }
@@ -222,6 +222,7 @@ a { color: var(--brand); }
 .check-list label { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-top: 1px solid var(--line); font-weight: 600; font-size: .92rem; cursor: pointer; }
 .check-list li:first-child label { border-top: 0; }
 .check-list input { width: 20px; height: 20px; accent-color: var(--brand); flex: none; }
+.check-list .buy-link { display: block; margin: -6px 0 6px 32px; font-size: .8rem; }
 .links { list-style: none; padding: 0; margin: 0; display: grid; }
 .links li { padding: 11px 0; border-top: 1px solid var(--line); display: grid; gap: 2px; }
 .links li:first-child { border-top: 0; }

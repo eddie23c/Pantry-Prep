@@ -114,7 +114,7 @@ export function ItemSheet({ id }: { id: string }) {
         <button className="btn block" id="fresh-btn" onClick={() => { edit((x) => { delete x.bb; x.added = today; }); toast("Marked as freshly bought"); }}>Bought fresh today</button>
       </div>
       <div className="card">
-        <p className="small muted num">Per pack: {it.group === "water" ? `${fmt(it.litres)} L water` : `${fmt(it.kcal)} kcal, ${fmt(it.protein)} g protein, ${fmt(it.fibre)} g fibre`}.{it.cat ? " Typical UK label figure." : " Estimated, so check the pack."}</p>
+        <p className="small muted num">Per pack: {it.group === "water" ? `${fmt(it.litres)} L water` : `${fmt(it.kcal)} kcal, ${fmt(it.protein)} g protein, ${fmt(it.fibre)} g fibre`}.{it.cat ? " Typical UK label figure." : it.code ? " From Open Food Facts, or typical values if it had none." : " Typical for this kind of food and pack size, so check the pack."}</p>
       </div>
       <button className="btn danger block" onClick={() => {
         const removed = structuredClone(it), at = state.items.indexOf(it);
@@ -135,7 +135,7 @@ export function AboutSheet() {
         <p><b>Water</b> uses the UK Government figure: 3 litres per person per day for drinking. Plan more for cooking, washing, baby formula and pets.</p>
         <p><b>Food</b> targets are approximate UK reference intakes for a short emergency: 2,000 kcal, 50 g protein and 30 g fibre per adult per day, and about 1,400 kcal, 30 g protein and 20 g fibre per child.</p>
         <p><b>Balanced plate</b> follows the Eatwell Guide groups: 5 portions of fruit and veg, 3 of starchy carbs, 2 of protein and 2 of dairy per person per day.</p>
-        <p className="small muted num">Your household needs {fmt(tg.water)} L water and {fmt(tg.kcal)} kcal in total. Nutrition per pack is a typical label figure, and scanned items are estimates.</p>
+        <p className="small muted num">Your household needs {fmt(tg.water)} L water and {fmt(tg.kcal)} kcal in total. Nutrition per pack is a typical UK figure. For photo-scanned food we work it out from the pack size and UK reference values (CoFID) for that kind of food, and barcode scans use the label from Open Food Facts.</p>
       </div>
     </Sheet>
   );
