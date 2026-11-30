@@ -6,13 +6,14 @@ import { plural } from "./common";
 import { Home } from "./Home";
 import { Onboarding } from "./Onboarding";
 import { Prepare } from "./Prepare";
+import { Settings } from "./Settings";
 import { Recipes } from "./Recipes";
 import { AboutSheet, DietSheet, FeedbackSheet, ItemSheet, LegalSheet, RecipeSheet } from "./Sheets";
 import { Store } from "./Store";
 import { RotateSheet, useRotateCount } from "./Rotate";
 import { useApp, type Screen } from "./appState";
 
-const TITLES: Record<Screen, string> = { home: "Your store", store: "Food store", recipes: "Recipes", prepare: "Be prepared" };
+const TITLES: Record<Screen, string> = { home: "Your store", store: "Food store", recipes: "Recipes", prepare: "Be prepared", settings: "Settings" };
 
 function TopBar() {
   const { state, screen, go } = useApp();
@@ -26,16 +27,16 @@ function TopBar() {
         <h1 id="top-title">{TITLES[screen]}</h1>
         </div>
       </div>
-      <button className="pill-btn" id="house-btn" onClick={() => go("prepare")}>
+      <button className="pill-btn" id="house-btn" onClick={() => go("settings")} aria-current={screen === "settings" ? "page" : undefined}>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7" /><path d="M5 10v10h14V10" /></svg>
         <span id="house-label">{plural(people(h), "person", "people")} · {plural(h.days, "day", "days")}</span>
-        <span className="sr-only">, edit household</span>
+        <span className="sr-only">, household and settings</span>
       </button>
     </header>
   );
 }
 
-const ICONS: Record<Screen, ReactElement> = {
+const ICONS: Record<Exclude<Screen, "settings">, ReactElement> = {
   home: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></svg>,
   store: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="4" y="3.5" width="16" height="17" rx="2" /><path d="M4 9.5h16M4 15h16" /></svg>,
   recipes: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 12h16a8 8 0 0 1-16 0z" /><path d="M9 4c0 2 2 2 2 4M14 4c0 2 2 2 2 4" /></svg>,
@@ -45,7 +46,7 @@ const ICONS: Record<Screen, ReactElement> = {
 function TabBar({ inert }: { inert: boolean }) {
   const { screen, go, openSheet } = useApp();
   const due = useRotateCount();
-  const tab = (s: Screen, label: string, badge?: { n: number; bad: boolean; sr: string }) => (
+  const tab = (s: Exclude<Screen, "settings">, label: string, badge?: { n: number; bad: boolean; sr: string }) => (
     <button className="tab" data-go={s} aria-current={screen === s ? "page" : undefined} onClick={() => go(s)}>
       <span className="tab-icon">{ICONS[s]}{badge && badge.n > 0 && <span className={`tab-badge${badge.bad ? " bad" : ""}`} aria-hidden="true">{badge.n > 9 ? "9+" : badge.n}</span>}</span>
       {label}{badge && badge.n > 0 && <span className="sr-only">, {badge.sr}</span>}
@@ -96,7 +97,7 @@ export function App() {
   }, [openSheet, state.onboarded]);
 
   const behind = !!sheet || !state.onboarded;
-  const screens: [Screen, ReactElement][] = [["home", <Home />], ["store", <Store />], ["recipes", <Recipes />], ["prepare", <Prepare />]];
+  const screens: [Screen, ReactElement][] = [["home", <Home />], ["store", <Store />], ["recipes", <Recipes />], ["prepare", <Prepare />], ["settings", <Settings />]];
   return (
     <>
       <div className="app" inert={behind}>

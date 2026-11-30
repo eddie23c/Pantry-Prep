@@ -1,4 +1,5 @@
 // Reference data: food catalogue, recipes, the Be Ready kit list and guidance links.
+import { MORE_RECIPES } from "./recipesMore";
 // Nutrition is a typical figure per pack from common UK labels (approximate).
 // `portions` = Eatwell-style portions of the item's food group in one pack.
 
@@ -164,7 +165,8 @@ export const RECIPES: Recipe[] = [
     steps: ["Boil the pasta in about 1 litre of water on a camping stove.", "Drain, keeping a splash of the water.", "Stir in drained chicken, peas and oil.", "Warm through for 2 minutes and serve."] },
   { id: "r16", title: "Noodles with peanut sauce", serves: 2, cook: true, water: 0.6,
     ings: [{ k: ["noodles"], q: "2 packs" }, { k: ["nutbutter"], q: "2 tbsp" }, { k: ["veg"], q: "1 tin sweetcorn or peas", opt: true }],
-    steps: ["Cook the noodles in about 600 ml of boiling water.", "Stir the peanut butter into a little of the hot water to make a sauce.", "Drain the noodles, toss in the sauce and add any veg."] }
+    steps: ["Cook the noodles in about 600 ml of boiling water.", "Stir the peanut butter into a little of the hot water to make a sauce.", "Drain the noodles, toss in the sauce and add any veg."] },
+  ...MORE_RECIPES
 ];
 
 export const EXAMPLE: [string, number][] = [

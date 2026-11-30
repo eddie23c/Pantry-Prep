@@ -6,6 +6,7 @@ import { expiryStatus, todayIso, useBy } from "../dates";
 import { fmt, GCOL, GroupDot, GSHORT } from "./common";
 import { useApp } from "./appState";
 import { useRotateCount } from "./Rotate";
+import { FirstScanCard } from "./Home";
 
 function BbTag({ it }: { it: StoreItem }) {
   const u = useBy(it), st = u && expiryStatus(u.date, todayIso());
@@ -31,6 +32,7 @@ export function Store() {
 
   return (
     <>
+      <FirstScanCard />
       {state.example && (
         <div className="banner" id="clear-box">
           <b>This is an example store.</b><span className="small">Clear it to start logging your own food.</span>

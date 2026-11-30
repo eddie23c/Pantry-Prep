@@ -7,6 +7,14 @@ export async function onboard(page: Page, { example = false } = {}) {
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("button", { name: example ? "Look around an example store first" : "Start my store" }).click();
   await expect(page.locator(".onboard")).toHaveCount(0);
+  // A new store opens straight onto the photo scan; close it to start from the Dashboard.
+  if (!example) await page.getByRole("button", { name: "Close" }).click();
+}
+
+/** Open Settings (household, diet, scanning, backup, about) from the household button. */
+export async function settings(page: Page) {
+  await page.locator("#house-btn").click();
+  await expect(page.locator("#top-title")).toHaveText("Settings");
 }
 
 export async function tab(page: Page, name: "Dashboard" | "Store" | "Recipes" | "Prepare") {

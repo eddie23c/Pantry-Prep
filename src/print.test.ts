@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildPrintFile } from "./print";
 import { defaultState, fromCat } from "./storage";
+import { RECIPES } from "./data";
 
 const now = new Date(2026, 10, 26);
 
@@ -27,5 +28,15 @@ describe("print file", () => {
     const html = buildPrintFile(s, "https://example.org/", now);
     expect(html).toContain("<svg");
     expect(html).not.toContain("<script>x");
+  });
+  it("adds a meal plan and useful numbers, and can print given recipes", () => {
+    const s = defaultState();
+    s.items = [fromCat("tuna", 4), fromCat("pasta", 2), fromCat("bakedbeans", 4), fromCat("oats", 1), fromCat("uht", 2)];
+    const html = buildPrintFile(s, "https://example.org/", now, RECIPES.filter((r) => r.id === "r17"));
+    expect(html).toContain("Meal plan for 3 days");
+    expect(html).toContain("Day 3");
+    expect(html).toContain("105");
+    expect(html.match(/class="sheet"/g)).toHaveLength(1);
+    expect(html).toContain("Tuna and tomato pasta");
   });
 });

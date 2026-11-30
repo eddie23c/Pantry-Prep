@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { CORS, onboard, PHOTO, SCAN_REPLY, tab } from "./helpers";
+import { CORS, onboard, PHOTO, SCAN_REPLY, settings, tab } from "./helpers";
 
 // Automated WCAG 2.2 A and AA checks on every screen and sheet.
 async function check(page: Page) {
@@ -29,6 +29,8 @@ for (const scheme of ["light", "dark"] as const) {
         await tab(page, t);
         await check(page);
       }
+      await settings(page);
+      await check(page);
     });
 
     test("sheets", async ({ page }) => {

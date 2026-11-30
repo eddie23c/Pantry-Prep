@@ -5,7 +5,7 @@ import type { AppState } from "../calc";
 import { defaultState, load, save } from "../storage";
 import { haptic } from "./feel";
 
-export type Screen = "home" | "store" | "recipes" | "prepare";
+export type Screen = "home" | "store" | "recipes" | "prepare" | "settings";
 export type AddMode = "search" | "barcode" | "scan";
 export type SheetState =
   | { kind: "add"; group?: string; mode?: AddMode }
@@ -34,6 +34,9 @@ interface Ctx {
   toastMsg: string;
   toastAction: ToastAction | null;
   dismissToast: () => void;
+  /** Days covered before the last batch of food was added, so the Dashboard can show the rise. */
+  gain: number | null;
+  setGain: (from: number | null) => void;
 }
 
 const AppContext = createContext<Ctx | null>(null);
@@ -47,7 +50,7 @@ export function useApp(): Ctx {
 function initialScreen(): Screen {
   try {
     const s = sessionStorage.getItem("pp-screen");
-    if (s === "home" || s === "store" || s === "recipes" || s === "prepare") return s;
+    if (s === "home" || s === "store" || s === "recipes" || s === "prepare" || s === "settings") return s;
   } catch { /* storage blocked */ }
   return "home";
 }
@@ -59,6 +62,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [toastMsg, setToastMsg] = useState("");
   const [toastAction, setToastAction] = useState<ToastAction | null>(null);
   const toastTimer = useRef(0);
+  const [gain, setGain] = useState<number | null>(null);
 
   const update = useCallback((fn: (s: AppState) => void) => {
     setState((prev) => {
@@ -83,10 +87,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     toastTimer.current = window.setTimeout(() => { setToastMsg(""); setToastAction(null); }, action ? 6000 : 2200);
   }, []);
   const closeSheet = useCallback(() => setSheet(null), []);
+  // A toast belongs to the screen it was shown on, so opening a sheet clears it rather than covering the sheet's buttons.
+  const openSheet = useCallback((s: SheetState) => { dismissToast(); setSheet(s); }, [dismissToast]);
 
   const value = useMemo(
-    () => ({ state, update, replace, screen, go, sheet, openSheet: setSheet, closeSheet, toast, toastMsg, toastAction, dismissToast }),
-    [state, update, replace, screen, go, sheet, closeSheet, toast, toastMsg, toastAction, dismissToast],
+    () => ({ state, update, replace, screen, go, sheet, openSheet, closeSheet, toast, toastMsg, toastAction, dismissToast, gain, setGain }),
+    [state, update, replace, screen, go, sheet, openSheet, closeSheet, toast, toastMsg, toastAction, dismissToast, gain],
   );
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }
