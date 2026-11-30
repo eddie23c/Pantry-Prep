@@ -51,6 +51,9 @@ export function Store() {
           <span aria-hidden="true">›</span>
         </button>
       )}
+      {!state.example && state.items.length > 0 && (
+        <button className="btn block rescan-btn" id="rescan-btn" onClick={() => openSheet({ kind: "add", mode: "scan", rescan: true })}>Re-scan a shelf to update what's there</button>
+      )}
       <div className="card">
         <div className="summary-strip num">
           <div><span className="v">{fmt(t.packs)}</span><span className="k">Packs</span></div>

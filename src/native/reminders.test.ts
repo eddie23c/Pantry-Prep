@@ -10,6 +10,8 @@ function state(items: { name: string; bb?: string; added?: string; kind?: string
   return { ...s, ...extra };
 }
 
+const dated = (r: ReturnType<typeof reminderPlan>) => r.filter((x) => x.bb);
+
 describe("reminderPlan", () => {
   it("does nothing for the example store", () => {
     const s = state([{ name: "Beans", bb: "2027-06-01" }]);
@@ -18,21 +20,21 @@ describe("reminderPlan", () => {
   });
 
   it("reminds 30 days before a best-before date, grouping items with the same date", () => {
-    const r = reminderPlan(state([{ name: "Beans", bb: "2027-06-01" }, { name: "Rice", bb: "2027-06-01" }, { name: "Oats", bb: "2027-07-01" }]), "2027-01-01");
+    const r = dated(reminderPlan(state([{ name: "Beans", bb: "2027-06-01" }, { name: "Rice", bb: "2027-06-01" }, { name: "Oats", bb: "2027-07-01" }]), "2027-01-01"));
     expect(r.map((x) => x.day)).toEqual(["2027-05-02", "2027-06-01"]);
     expect(r[0].body).toMatch(/^Beans and Rice .* reach best before in 30 days/);
     expect(r[1].body).toMatch(/^Oats .* reaches/);
   });
 
   it("brings a reminder forward to tomorrow when the warning day has passed, and skips past dates", () => {
-    const r = reminderPlan(state([{ name: "Beans", bb: "2027-01-10" }, { name: "Old", bb: "2026-12-01" }, { name: "Undated" }]), "2027-01-01");
+    const r = dated(reminderPlan(state([{ name: "Beans", bb: "2027-01-10" }, { name: "Old", bb: "2026-12-01" }, { name: "Undated" }]), "2027-01-01"));
     expect(r).toHaveLength(1);
     expect(r[0].day).toBe("2027-01-02");
     expect(r[0].body).toContain("in 8 days");
   });
 
   it("reminds about estimated dates too, and says they are estimates", () => {
-    const r = reminderPlan(state([{ name: "Tuna", kind: "fish", added: "2027-01-01" }]), "2027-01-01");
+    const r = dated(reminderPlan(state([{ name: "Tuna", kind: "fish", added: "2027-01-01" }]), "2027-01-01"));
     expect(r).toEqual([expect.objectContaining({ bb: "2029-01-01", day: "2028-12-02" })]);
     expect(r[0].body).toMatch(/^Tuna in your store probably reaches best before in 30 days \(estimated/);
   });
@@ -50,6 +52,14 @@ describe("reminderPlan", () => {
   it("schedules the kit check from the last check", () => {
     const r = reminderPlan(state([], { kitChecked: "2027-01-01" }), "2027-01-05");
     expect(r).toEqual([expect.objectContaining({ id: 1, day: "2027-04-01" })]);
+  });
+
+  it("reminds about the next three rotation nights, on the first Sunday unless another day is picked", () => {
+    const r = reminderPlan(state([{ name: "Beans", bb: "2030-01-01" }]), "2027-01-01").filter((x) => x.title === "Rotation night");
+    expect(r.map((x) => x.day)).toEqual(["2027-01-03", "2027-02-07", "2027-03-07"]);
+    const fri = reminderPlan(state([{ name: "Beans", bb: "2030-01-01" }], { rotationDay: 5 }), "2027-01-01").filter((x) => x.title === "Rotation night");
+    // 1 Jan 2027 is itself the first Friday, and today, so the next reminder is February.
+    expect(fri[0].day).toBe("2027-02-05");
   });
 
   it("gives each date a stable id and caps the count", () => {

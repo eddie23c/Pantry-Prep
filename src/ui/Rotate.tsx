@@ -4,6 +4,7 @@
 import * as C from "../calc";
 import { expiryPhrase, rotatePlan, SOON_DAYS, todayIso, type Due } from "../dates";
 import { plural } from "./common";
+import { recordSaved, unrecordSaved } from "../retention";
 import { Sheet } from "./Sheets";
 import { useApp } from "./appState";
 
@@ -21,8 +22,8 @@ export function DueRow({ d }: { d: Due }) {
   const used = () => {
     const at = state.items.findIndex((x) => x.uid === it.uid);
     if (at < 0) return;
-    update((s) => { C.eatUp(s, it.uid); });
-    toast(`${it.name} is on your shopping list`, { label: "Undo", run: () => update((s) => { C.restoreEaten(s, it, at); }) });
+    update((s) => { recordSaved(s, it, today); C.eatUp(s, it.uid); });
+    toast(`${it.name} is on your shopping list`, { label: "Undo", run: () => update((s) => { C.restoreEaten(s, it, at); unrecordSaved(s, it.uid); }) });
   };
   const fresh = () => {
     update((s) => { const x = s.items.find((y) => y.uid === it.uid); if (x) { delete x.bb; x.added = today; } });

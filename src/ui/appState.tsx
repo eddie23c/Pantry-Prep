@@ -3,18 +3,23 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
 import type { AppState } from "../calc";
 import { defaultState, load, save } from "../storage";
+import { todayIso } from "../dates";
+import { trackCover, type CoverEvent } from "../retention";
+import { stampChanges } from "../share";
 import { haptic } from "./feel";
 
 export type Screen = "home" | "store" | "recipes" | "prepare";
 export type AddMode = "search" | "barcode" | "scan";
 export type SheetState =
-  | { kind: "add"; group?: string; mode?: AddMode }
+  | { kind: "add"; group?: string; mode?: AddMode; rescan?: boolean }
   | { kind: "recipe"; id: string }
   | { kind: "item"; id: string }
   | { kind: "about" }
   | { kind: "diet" }
   | { kind: "feedback" }
   | { kind: "rotate" }
+  | { kind: "basket" }
+  | { kind: "received"; code: string }
   | { kind: "legal"; page: string };
 
 export interface ToastAction { label: string; run: () => void }
@@ -34,6 +39,8 @@ interface Ctx {
   toastMsg: string;
   toastAction: ToastAction | null;
   dismissToast: () => void;
+  /** What the last change did to the fully-stocked streak, for a one-off message. Read once. */
+  takeCoverEvent: () => CoverEvent;
 }
 
 const AppContext = createContext<Ctx | null>(null);
@@ -53,7 +60,12 @@ function initialScreen(): Screen {
 }
 
 export function AppProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<AppState>(() => load() || defaultState());
+  const [state, setState] = useState<AppState>(() => {
+    const s = load() || defaultState();
+    trackCover(s, s, todayIso());
+    return s;
+  });
+  const coverEvent = useRef<CoverEvent>(null);
   const [screen, setScreen] = useState<Screen>(initialScreen);
   const [sheet, setSheet] = useState<SheetState | null>(null);
   const [toastMsg, setToastMsg] = useState("");
@@ -64,6 +76,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setState((prev) => {
       const next = structuredClone(prev);
       fn(next);
+      stampChanges(prev, next);
+      const ev = trackCover(prev, next, todayIso());
+      if (ev) coverEvent.current = ev;
       save(next);
       return next;
     });
@@ -83,10 +98,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     toastTimer.current = window.setTimeout(() => { setToastMsg(""); setToastAction(null); }, action ? 6000 : 2200);
   }, []);
   const closeSheet = useCallback(() => setSheet(null), []);
+  const takeCoverEvent = useCallback(() => { const e = coverEvent.current; coverEvent.current = null; return e; }, []);
 
   const value = useMemo(
-    () => ({ state, update, replace, screen, go, sheet, openSheet: setSheet, closeSheet, toast, toastMsg, toastAction, dismissToast }),
-    [state, update, replace, screen, go, sheet, closeSheet, toast, toastMsg, toastAction, dismissToast],
+    () => ({ state, update, replace, screen, go, sheet, openSheet: setSheet, closeSheet, toast, toastMsg, toastAction, dismissToast, takeCoverEvent }),
+    [state, update, replace, screen, go, sheet, closeSheet, toast, toastMsg, toastAction, dismissToast, takeCoverEvent],
   );
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }

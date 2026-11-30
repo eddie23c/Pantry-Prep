@@ -9,6 +9,7 @@ import { fromCat, uid } from "../storage";
 import { isIsoDate, todayIso } from "../dates";
 import { addItem, fmt, GroupDot, GSHORT, plural } from "./common";
 import { Sheet } from "./Sheets";
+import { RescanReview } from "./Rescan";
 import { useApp, type AddMode } from "./appState";
 import "./scan.css";
 
@@ -109,7 +110,7 @@ const SAMPLE_ERRORS: Record<string, string> = {
 
 type Route = "hosted" | "key" | "sample";
 
-function ScanPane({ onMissing }: { onMissing: () => void }) {
+function ScanPane({ onMissing, rescan }: { onMissing: () => void; rescan?: boolean }) {
   const { state, update, closeSheet, go, toast } = useApp();
   const sample = useSampleAvailable();
   const hasKey = !!getApiKey();
@@ -186,6 +187,7 @@ function ScanPane({ onMissing }: { onMissing: () => void }) {
     const seen = kitFrom(data).filter((k) => !state.kit[k.id]);
     if (seen.length) update((s) => { for (const k of seen) s.kit[k.id] = "photo"; });
     setScanned(items);
+    if (rescan) { setMsg(items.length ? `Found ${plural(items.length, "product", "products")}. Check what changed, then update.` : "No food found. Try a closer photo with labels facing the camera."); return; }
     const unsure = items.filter((i) => i.conf === "low").length;
     const kitMsg = seen.length ? ` Ticked off on your kit list: ${seen.map((k) => k.label.split(" (")[0]).join(", ")}.` : "";
     setMsg((items.length
@@ -216,8 +218,9 @@ function ScanPane({ onMissing }: { onMissing: () => void }) {
     <>
       {!scanned && !compared && (
         <div className="drop">{CAMERA_ICON}
-          <b>Photograph a pile of food</b>
-          <span className="small muted">Pile it on a table or open the cupboard, labels facing you, and take one photo per shelf or pile. Claude finds every item and you check the list. Torches, radios and first aid kits are ticked off your Be Ready list too.</span>
+          <b>{rescan ? "Photograph a shelf again" : "Photograph a pile of food"}</b>
+          {rescan && <span className="small muted">Take a new photo of food you've already logged. We'll show what's gone, what's new and what changed, and update your store in one go.</span>}
+          {!rescan && <span className="small muted">Pile it on a table or open the cupboard, labels facing you, and take one photo per shelf or pile. Claude finds every item and you check the list. Torches, radios and first aid kits are ticked off your Be Ready list too.</span>}
           <div className="scan-pick">
             <label className="file-label" htmlFor="photo-camera">{files.length ? "Add another photo" : "Take a photo"}
               <input type="file" id="photo-camera" accept="image/*" capture="environment" disabled={files.length >= max} onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />
@@ -259,7 +262,8 @@ function ScanPane({ onMissing }: { onMissing: () => void }) {
       )}
       <p className="status" aria-live="polite">{msg}</p>
       {compared && <CompareResults results={compared} onPick={pick} />}
-      {scanned && (
+      {scanned && rescan && list.length > 0 && <RescanReview scanned={list} onAgain={() => { setFiles([]); setScanned(null); setMsg(""); }} />}
+      {scanned && (!rescan || !list.length) && (
         <>
           {list.length > 0 && (
             <div className="card" style={{ padding: "6px 16px" }}>
@@ -298,8 +302,9 @@ function ScanPane({ onMissing }: { onMissing: () => void }) {
 // Photo first: one photo of a pile of food is the main way to add food. Search and barcodes are for odd items.
 const MODES: [AddMode, string][] = [["scan", "Photo"], ["search", "Search"], ["barcode", "Barcode"]];
 
-export function AddSheet({ group, mode: initial }: { group?: string; mode?: AddMode }) {
+export function AddSheet({ group, mode: initial, rescan }: { group?: string; mode?: AddMode; rescan?: boolean }) {
   const [mode, setMode] = useState<AddMode>(initial || "scan");
+  if (rescan) return <Sheet title="Re-scan a shelf"><ScanPane rescan onMissing={() => {}} /></Sheet>;
   return (
     <Sheet title="Add food" extra={
       <div className="seg" role="tablist" aria-label="How to add food">

@@ -351,3 +351,29 @@ a { color: var(--brand); }
 .rotate-strip > span:first-child { display: grid; gap: 2px; }
 .rotate-strip > span:last-child { font-size: 1.4rem; font-weight: 800; }
 .rotate-group { margin-top: 12px; }
+
+/* Coming back: streak, nudge, rotation night, saved tally, seasons, household, re-scan */
+.streak-line { margin: 0; display: inline-flex; gap: 6px; align-items: center; justify-content: center; flex-wrap: wrap; }
+.streak-flame { color: var(--brass); font-size: .7rem; }
+.banner.nudge { background: color-mix(in srgb, var(--warn) 16%, var(--card)); color: var(--warn-ink); margin-bottom: 12px; }
+.banner.nudge .btn { justify-self: start; }
+.rotation-dinner { display: grid; gap: 2px; width: 100%; padding: 12px 14px; border-radius: 14px; background: var(--brand-soft); }
+.rotation-dinner .t { font-weight: 800; }
+.rotation-dinner .s { font-size: .82rem; color: var(--muted); }
+.rotation-uses { margin: 0; padding-left: 18px; display: grid; gap: 2px; }
+.saved-row { display: flex; gap: 24px; align-items: baseline; }
+.saved-row > div { display: grid; }
+.saved-row .big { font-size: 1.9rem; font-weight: 800; color: var(--fibre-ink); }
+.season-tips { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+.card.season.alert-yellow { box-shadow: inset 4px 0 0 #e8c21a, var(--shadow); }
+.card.season.alert-amber { box-shadow: inset 4px 0 0 var(--warn), var(--shadow); }
+.card.season.alert-red { box-shadow: inset 4px 0 0 var(--bad), var(--shadow); }
+.region-row, #rotation-settings .set-row { gap: 12px; }
+.region-row select, #rotation-settings select { font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; min-height: 44px; max-width: 52%; }
+.seg button[aria-pressed="true"] { background: var(--card); color: var(--ink); box-shadow: var(--shadow); }
+.share-link { width: 100%; font: inherit; font-size: .8rem; color: var(--muted); background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+.share-qr { background: #fff; padding: 14px; border-radius: 14px; justify-self: center; width: min(260px, 100%); }
+.share-qr svg { display: block; width: 100%; height: auto; }
+.rescan-h { font-size: .92rem; margin: 10px 0 2px; }
+.rescan-h:first-child { margin-top: 0; }
+.rescan-btn { margin-bottom: 12px; }

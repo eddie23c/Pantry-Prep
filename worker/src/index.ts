@@ -7,6 +7,7 @@
 // models side by side (COMPARE_MODELS), pick the most accurate list, and see a running tally.
 import Anthropic from "@anthropic-ai/sdk";
 import { SCAN_SCHEMA, scanPrompt } from "../../src/scanPrompt";
+import { feedUrl, parseWarnings, REGIONS } from "../../src/alerts";
 import { allowedOrigin, codeMatches, compareModels, costUsd, dayKey, decideTake, parseScanRequest, type Limit } from "./rules";
 
 export interface Env {
@@ -92,7 +93,7 @@ export default {
         status: 204,
         headers: {
           "access-control-allow-origin": origin,
-          "access-control-allow-methods": "POST, OPTIONS",
+          "access-control-allow-methods": "GET, POST, OPTIONS",
           "access-control-allow-headers": "content-type",
           "access-control-max-age": "86400",
           vary: "Origin",
@@ -100,6 +101,7 @@ export default {
       });
     }
     if (url.pathname === "/" && req.method === "GET") return json({ ok: true, service: "pantry-prep-scan" }, 200, origin);
+    if (url.pathname === "/alerts" && req.method === "GET") return alerts(url.searchParams.get("r") || "", origin);
     const routes = ["/scan", "/compare", "/vote", "/tally"];
     if (!routes.includes(url.pathname) || req.method !== "POST") return json({ error: "not_found" }, 404, origin);
     if (!origin) return json({ error: "forbidden", message: "This site may not use the scanner" }, 403, null);
@@ -149,6 +151,30 @@ export default {
     }
   },
 };
+
+/**
+ * Met Office severe weather warnings for one region, as JSON. The browser can't read the Met
+ * Office feed itself, so the worker fetches it and keeps it for 15 minutes (Cloudflare's cache,
+ * free). Only the region code is sent here: nothing about the person or their store.
+ */
+async function alerts(region: string, origin: string | null): Promise<Response> {
+  if (!origin) return json({ error: "forbidden" }, 403, null);
+  if (!(region in REGIONS)) return json({ error: "bad_request", message: "Unknown region" }, 400, origin);
+  const cache = (caches as unknown as { default: Cache }).default;
+  const key = new Request(`https://alerts.cache/${region}`);
+  let feed = await cache.match(key);
+  if (!feed) {
+    try {
+      const res = await fetch(feedUrl(region), { headers: { "user-agent": "PantryPrep/1.0" } });
+      if (!res.ok) return json({ error: "failed", message: "Met Office feed unavailable" }, 502, origin);
+      feed = new Response(await res.text(), { headers: { "cache-control": "max-age=900" } });
+      await cache.put(key, feed.clone());
+    } catch {
+      return json({ error: "failed", message: "Met Office feed unavailable" }, 502, origin);
+    }
+  }
+  return json({ region, warnings: parseWarnings(await feed.text()), source: "Met Office" }, 200, origin);
+}
 
 function logError(err: unknown) {
   if (err instanceof Anthropic.APIError) console.log(JSON.stringify({ scanError: { status: err.status, message: err.message } }));
