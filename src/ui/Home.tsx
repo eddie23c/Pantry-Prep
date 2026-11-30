@@ -5,6 +5,7 @@ import { fromCat, uid } from "../storage";
 import { addItem, CountUp, fmt, GCOL, GroupDot, LEVEL_WORD, plural, RecipeCard, Ring, sortedRecipes } from "./common";
 import { useApp } from "./appState";
 import { UseSoon } from "./Rotate";
+import { BackupNudge } from "./Backup";
 
 function Restock() {
   const { state, update, toast } = useApp();
@@ -102,6 +103,8 @@ export function Home() {
       </div>
 
       <UseSoon />
+
+      <BackupNudge />
 
       <div className="card">
         <div className="card-head"><h2>Top up</h2><span className="small muted">{shop.length || state.restock?.length ? "Tap + when bought" : ""}</span></div>

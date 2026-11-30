@@ -274,7 +274,9 @@ test("clear the example store, then back up and restore", async ({ page }) => {
   await expect(page.locator("#screen-store [data-item]")).toHaveCount(0);
   await tab(page, "Prepare");
   await page.locator("#restore-input").setInputFiles(file);
-  await expect(page.getByRole("status")).toHaveText("Store restored from backup");
+  await expect(page.locator("#backup-card")).toContainText("This phone's store is empty");
+  await page.locator("#backup-card").getByRole("button", { name: "Restore", exact: true }).click();
+  await expect(page.getByRole("status")).toContainText("from your backup");
   await tab(page, "Store");
   await expect(page.locator("#screen-store [data-item]").first()).toBeVisible();
 });
