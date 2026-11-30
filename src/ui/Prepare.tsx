@@ -13,6 +13,8 @@ import { openPrintable, saveFile } from "./files";
 import { useApp } from "./appState";
 import { reminderPlan, useByIcs } from "../native/reminders";
 import { isNativeApp } from "../native/platform";
+import { RotationSettings } from "./Retention";
+import { HouseholdCard } from "./Household";
 
 function HouseRow({ k, label, sub }: { k: keyof House; label: string; sub: string }) {
   const { state, update } = useApp();
@@ -212,7 +214,9 @@ export function Prepare() {
         <p className="status" aria-live="polite">{dlStatus}</p>
       </div>
 
+      <HouseholdCard />
       <UseByCard />
+      <RotationSettings />
       <KitCard />
       <KeyCard />
 

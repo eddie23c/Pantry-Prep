@@ -59,6 +59,8 @@ The app sends shrunk photos (1,400 px, about 300 KB each, up to 3 per scan) to a
 5. **Actions → Deploy scan worker → Run workflow**. The run summary shows the worker's address.
 6. Under **Settings → Secrets and variables → Actions → Variables**, add `SCAN_URL` with that address, then run **Deploy to GitHub Pages** again.
 
+The worker also serves Met Office weather warnings for the app's seasonal card (`GET /alerts?r=se`, region codes in `src/alerts.ts`). It fetches the Met Office's free public RSS feed, keeps it for 15 minutes in Cloudflare's cache, and returns JSON. The Met Office asks that each warning links to its page and credits it, which the app does. After merging changes to `worker/`, run **Deploy scan worker** again.
+
 Each scan's token counts are logged in Cloudflare (**Workers → pantry-prep-scan → Logs**), so the real cost per scan can be checked there and in the Anthropic console.
 
 ## Code layout
@@ -75,6 +77,10 @@ Each scan's token counts are logged in Cloudflare (**Workers → pantry-prep-sca
 | `src/print.ts` | The printable A4 store list and recipe cards (tested) |
 | `src/scan.ts`, `src/scanPrompt.ts`, `src/scanResult.ts` | Photo scanning (through the worker or an own key), the shared prompt, and turning replies into store items (tested) |
 | `worker/` | The scan worker on Cloudflare: key, daily limits, Claude call (rules tested) |
+| `src/retention.ts` | Rotation night and its dinner, the fully-stocked streak, food saved from the bin, seasonal prompts (tested) |
+| `src/rescan.ts` | Quick re-scan: what's gone, new and changed since the last scan (tested) |
+| `src/share.ts` | Shared household with no server: change stamps, share links and merging (tested) |
+| `src/alerts.ts` | Met Office warning regions, feed parsing and kit advice, shared with the worker (tested) |
 | `src/legal.ts` | Privacy notice, terms and accessibility statement |
 | `e2e/` | Playwright end-to-end tests and axe accessibility checks |
 | `public/sw.js` | Offline support |

@@ -2,6 +2,7 @@
 // Pure functions, tested in reminders.test.ts. Worked out on the phone from the saved store: nothing is sent anywhere.
 import type { AppState } from "../calc";
 import { daysBetween, formatDate, isIsoDate, KIT_CHECK_DAYS, SOON_DAYS, useBy } from "../dates";
+import { DEFAULT_ROTATION_DAY, rotationNights } from "../retention";
 
 export interface Reminder {
   /** Stable number per reminder, so rescheduling replaces rather than duplicates. */
@@ -17,6 +18,7 @@ export interface Reminder {
 /** iOS keeps at most 64 pending notifications per app. Leave headroom. */
 export const MAX_REMINDERS = 40;
 const KIT_ID = 1;
+const ROTATION_ID = 2;
 
 function addDays(iso: string, n: number): string {
   const [y, m, d] = iso.split("-").map(Number);
@@ -62,6 +64,14 @@ export function reminderPlan(state: AppState, today: string): Reminder[] {
     let day = addDays(state.kitChecked, KIT_CHECK_DAYS);
     if (daysBetween(today, day) < 1) day = addDays(today, 1);
     out.push({ id: KIT_ID, title: "Check your Be Ready kit", body: "Take a few minutes to check your torch, radio, batteries and water.", day });
+  }
+
+  // Rotation night: the next three, so the phone keeps reminding even if the app isn't opened for a while.
+  if (state.items.length) {
+    rotationNights(today, state.rotationDay ?? DEFAULT_ROTATION_DAY, 3).forEach((day, i) => {
+      if (daysBetween(today, day) < 1) return;
+      out.push({ id: ROTATION_ID + i, title: "Rotation night", body: "Cook one dinner from your store tonight, using food near its date. Open Pantry Prep for a suggestion.", day });
+    });
   }
 
   return out.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0)).slice(0, MAX_REMINDERS);

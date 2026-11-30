@@ -1,6 +1,7 @@
 // Pure calculations: targets, totals, days covered, shopping list and recipe matching.
 // No DOM access here, so everything is unit tested in calc.test.ts.
 import type { AllergenId, Diet } from "./allergens";
+import type { SavedEntry } from "./retention";
 import { CAT, GROUPS, KIT, RECIPES, type GroupId, type KitItem, type Recipe } from "./data";
 
 export interface House {
@@ -30,6 +31,8 @@ export interface StoreItem {
   code?: string;
   /** The day it was added to the store, "YYYY-MM-DD". Used to estimate a best-before date when none is entered. */
   added?: string;
+  /** When this item last changed (ms), so a shared household's stores merge newest-first. */
+  upd?: number;
 }
 
 export interface AppState {
@@ -50,6 +53,24 @@ export interface AppState {
   baby?: boolean;
   /** Items eaten up from the store that should be bought again. Shown at the top of the shopping list. */
   restock?: StoreItem[];
+  /** Rotation night is the first of this weekday each month (0 = Sunday). */
+  rotationDay?: number;
+  /** Met Office warning region code, for weather alerts. Unset: alerts off. */
+  region?: string;
+  /** The day the store last reached the household's goal, while it stays there. */
+  coveredSince?: string;
+  /** Longest fully-stocked run, in days. */
+  bestStreak?: number;
+  /** The last streak milestone (days) already celebrated in this run. */
+  cheered?: number;
+  /** Food eaten before its date: the "saved from the bin" tally. */
+  saved?: SavedEntry[];
+  /** Removed items and restock lines (key "i:uid" or "r:uid") and when (ms), for merging shared stores. */
+  tomb?: Record<string, number>;
+  /** When household settings last changed (ms). */
+  setUpd?: number;
+  /** This person's name, shown when they send their store to the household. */
+  me?: string;
 }
 
 // Per person per day. Water is the UK Government Be Ready figure for drinking.

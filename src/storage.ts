@@ -3,6 +3,8 @@
 import type { AppState, StoreItem } from "./calc";
 import { CAT, EXAMPLE, GROUPS, type GroupId } from "./data";
 import { isIsoDate, todayIso } from "./dates";
+import { REGIONS } from "./alerts";
+import type { SavedEntry } from "./retention";
 import { ALLERGENS, DIETS, type AllergenId, type Diet } from "./allergens";
 
 const KEY = "pantry-prep-v1";
@@ -60,7 +62,19 @@ function cleanItem(it: any): StoreItem[] {
     ...(isIsoDate(it.bb) ? { bb: it.bb } : {}),
     ...(typeof it.code === "string" && /^\d{8,14}$/.test(it.code) ? { code: it.code } : {}),
     ...(isIsoDate(it.added) ? { added: it.added } : {}),
+    ...(Number.isFinite(it.upd) && it.upd > 0 ? { upd: Math.floor(it.upd) } : {}),
   }];
+}
+
+function cleanSaved(list: unknown[]): SavedEntry[] {
+  return list.slice(-500).flatMap((x: any) =>
+    x && typeof x.uid === "string" && Number.isFinite(x.p) && isIsoDate(x.d) ? [{ uid: x.uid.slice(0, 40), p: Math.round(clamp(x.p, 0, 100000, 0)), d: x.d }] : []);
+}
+
+function cleanTomb(t: Record<string, unknown>): { tomb?: Record<string, number> } {
+  const out: Record<string, number> = {};
+  for (const [k, v] of Object.entries(t).slice(0, 2000)) if (/^[ir]:/.test(k) && Number.isFinite(v) && (v as number) > 0) out[k.slice(0, 42)] = Math.floor(v as number);
+  return Object.keys(out).length ? { tomb: out } : {};
 }
 
 /** Accepts anything (a stored value or an imported file) and returns a safe state, or null. */
@@ -93,6 +107,15 @@ export function sanitise(raw: unknown): AppState | null {
     ...(isIsoDate(s.kitChecked) ? { kitChecked: s.kitChecked } : {}),
     ...(s.baby === true ? { baby: true } : {}),
     ...(Array.isArray(s.restock) && s.restock.length ? { restock: s.restock.slice(0, 100).flatMap(cleanItem) } : {}),
+    ...(Number.isInteger(s.rotationDay) && s.rotationDay >= 0 && s.rotationDay <= 6 ? { rotationDay: s.rotationDay } : {}),
+    ...(typeof s.region === "string" && s.region in REGIONS ? { region: s.region } : {}),
+    ...(isIsoDate(s.coveredSince) ? { coveredSince: s.coveredSince } : {}),
+    ...(Number.isInteger(s.cheered) && s.cheered > 0 ? { cheered: s.cheered } : {}),
+    ...(Number.isFinite(s.bestStreak) && s.bestStreak > 0 ? { bestStreak: Math.floor(s.bestStreak) } : {}),
+    ...(Array.isArray(s.saved) && s.saved.length ? { saved: cleanSaved(s.saved) } : {}),
+    ...(s.tomb && typeof s.tomb === "object" ? cleanTomb(s.tomb) : {}),
+    ...(Number.isFinite(s.setUpd) && s.setUpd > 0 ? { setUpd: Math.floor(s.setUpd) } : {}),
+    ...(typeof s.me === "string" && s.me.trim() ? { me: s.me.trim().slice(0, 40) } : {}),
   };
 }
 

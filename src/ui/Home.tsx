@@ -5,6 +5,7 @@ import { fromCat, uid } from "../storage";
 import { addItem, CountUp, fmt, GCOL, GroupDot, LEVEL_WORD, plural, RecipeCard, Ring, sortedRecipes } from "./common";
 import { useApp } from "./appState";
 import { UseSoon } from "./Rotate";
+import { LowNudge, RotationCard, SavedCard, SeasonCard, StreakLine } from "./Retention";
 
 function Restock() {
   const { state, update, toast } = useApp();
@@ -56,6 +57,7 @@ export function Home() {
 
   return (
     <>
+      <LowNudge />
       {state.example && <div className="banner"><b>You are looking at an example store.</b><span className="small">Clear it from the Store tab, then add your own food with the + button.</span></div>}
       <div className="card hero">
         <div className="card-head" style={{ width: "100%" }}><h2>Days covered</h2><span className={`status-chip st-${lv}`}>{LEVEL_WORD[lv]}</span></div>
@@ -64,6 +66,7 @@ export function Home() {
           <div className="ring-center"><span className="big num"><CountUp value={d.days} format={(n) => n.toFixed(1)} /></span><span className="lbl">of {plural(h.days, "day", "days")}</span></div>
         </div>
         <p className="small muted">{pct >= 1 ? `Food and water both last the full ${plural(h.days, "day", "days")}.` : `Your ${d.limiter} runs out first. Food lasts ${d.food.toFixed(1)} days, water ${d.water.toFixed(1)} days.`}</p>
+        <StreakLine />
         <div className="equation num">
           <div className="t"><span className="v">{fmt(tg.kcal)}</span><span className="k">Needed kcal</span></div><span className="op">−</span>
           <div className="t"><span className="v">{fmt(t.kcal)}</span><span className="k">In store</span></div><span className="op">=</span>
@@ -102,6 +105,7 @@ export function Home() {
       </div>
 
       <UseSoon />
+      <RotationCard />
 
       <div className="card">
         <div className="card-head"><h2>Top up</h2><span className="small muted">{shop.length || state.restock?.length ? "Tap + when bought" : ""}</span></div>
@@ -118,7 +122,10 @@ export function Home() {
             );
           }) : state.restock?.length ? null : <p className="empty-line">{h.days === 3 ? "Three" : h.days} days, sorted. Your store covers every target.</p>}
         </div>
+        {!!state.restock?.length && <button className="btn block" id="basket-btn" onClick={() => openSheet({ kind: "basket" })}>Restock basket: {plural(state.restock.reduce((n, r) => n + r.count, 0), "pack", "packs")} to buy again</button>}
       </div>
+
+      <SavedCard />
 
       <div className="card">
         <div className="card-head"><h2>Emergency kit</h2><button className="link-btn" onClick={() => go("prepare")}>Open checklist</button></div>
@@ -127,6 +134,8 @@ export function Home() {
           <div className="bar"><i style={{ width: `${(kitDone / kitAll * 100).toFixed(1)}%`, background: "var(--brand)" }} /></div>
         </div>
       </div>
+
+      <SeasonCard />
 
       <div className="card">
         <div className="card-head"><h2>Cook from your store</h2><button className="link-btn" onClick={() => go("recipes")}>See all</button></div>

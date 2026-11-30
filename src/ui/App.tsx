@@ -11,6 +11,9 @@ import { AboutSheet, DietSheet, FeedbackSheet, ItemSheet, LegalSheet, RecipeShee
 import { Store } from "./Store";
 import { RotateSheet, useRotateCount } from "./Rotate";
 import { useApp, type Screen } from "./appState";
+import { BasketSheet, useCoverToasts } from "./Retention";
+import { ReceivedSheet } from "./Household";
+import { shareCodeIn } from "../share";
 
 const TITLES: Record<Screen, string> = { home: "Your store", store: "Food store", recipes: "Recipes", prepare: "Be prepared" };
 
@@ -70,13 +73,15 @@ function CurrentSheet() {
   const { sheet } = useApp();
   if (!sheet) return null;
   switch (sheet.kind) {
-    case "add": return <AddSheet group={sheet.group} mode={sheet.mode} />;
+    case "add": return <AddSheet group={sheet.group} mode={sheet.mode} rescan={sheet.rescan} />;
     case "recipe": return <RecipeSheet id={sheet.id} />;
     case "item": return <ItemSheet id={sheet.id} />;
     case "about": return <AboutSheet />;
     case "diet": return <DietSheet />;
     case "feedback": return <FeedbackSheet />;
     case "rotate": return <RotateSheet />;
+    case "basket": return <BasketSheet />;
+    case "received": return <ReceivedSheet code={sheet.code} />;
     case "legal": return <LegalSheet page={sheet.page} />;
   }
 }
@@ -87,14 +92,18 @@ export function App() {
   // #privacy, #terms and #accessibility open those pages, so they can be linked from anywhere.
   useEffect(() => {
     const route = () => {
+      const code = shareCodeIn(location.hash);
+      if (code) { openSheet({ kind: "received", code }); history.replaceState(null, "", location.pathname + location.search); return; }
       const page = location.hash.slice(1);
       if (page in LEGAL) { openSheet({ kind: "legal", page }); history.replaceState(null, "", location.pathname + location.search); }
     };
-    if (state.onboarded) route();
+    if (state.onboarded || shareCodeIn(location.hash)) route();
     window.addEventListener("hashchange", route);
     return () => window.removeEventListener("hashchange", route);
   }, [openSheet, state.onboarded]);
 
+  useCoverToasts();
+  const receiving = sheet?.kind === "received";
   const behind = !!sheet || !state.onboarded;
   const screens: [Screen, ReactElement][] = [["home", <Home />], ["store", <Store />], ["recipes", <Recipes />], ["prepare", <Prepare />]];
   return (
@@ -107,7 +116,7 @@ export function App() {
       </div>
       <TabBar inert={behind} />
       <CurrentSheet />
-      {!state.onboarded && <Onboarding />}
+      {!state.onboarded && !receiving && <Onboarding />}
       <div className={`toast${toastAction ? " has-action" : ""}`} role="status" hidden={!toastMsg}>
         <span>{toastMsg}</span>
         {toastAction && <button className="toast-action" onClick={() => { toastAction.run(); dismissToast(); }}>{toastAction.label}</button>}
