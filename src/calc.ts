@@ -112,6 +112,26 @@ export function daysCovered(state: AppState) {
   return { food, water, days: Math.min(food, water), limiter: water < food ? "water" : "food" } as const;
 }
 
+/** The UK Government's Be Ready baseline: food and water for at least 3 days. */
+export const BE_READY_DAYS = 3;
+
+/** Round down to one decimal, so a store is never shown as covering a day it doesn't. */
+export function floorTenth(n: number): number {
+  return Math.floor(n * 10 + 1e-9) / 10;
+}
+
+/** "Be Ready: X of 3 days", scored against the government's 3-day advice whatever goal the household picked. */
+export function beReady(state: AppState) {
+  const d = daysCovered(state);
+  const score = Math.min(BE_READY_DAYS, floorTenth(d.days));
+  return { score, of: BE_READY_DAYS, met: d.days >= BE_READY_DAYS, label: `Be Ready: ${fmtScore(score)} of ${BE_READY_DAYS} days` } as const;
+}
+
+/** 2 rather than 2.0, 2.4 as is. */
+export function fmtScore(n: number): string {
+  return Number.isInteger(n) ? String(n) : n.toFixed(1);
+}
+
 export type Level = "ok" | "warn" | "bad";
 export function level(fraction: number): Level {
   return fraction >= 1 ? "ok" : fraction >= 0.6 ? "warn" : "bad";

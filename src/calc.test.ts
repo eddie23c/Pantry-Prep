@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { daysCovered, eatUp, kitFor, kitState, level, recipeStatus, restoreEaten, shoppingList, targets, totals, type AppState } from "./calc";
+import { beReady, daysCovered, eatUp, kitFor, kitState, level, recipeStatus, restoreEaten, shoppingList, targets, totals, type AppState } from "./calc";
 import { KIT, RECIPES } from "./data";
 import { fromCat } from "./storage";
 
@@ -35,6 +35,26 @@ describe("daysCovered", () => {
   });
   it("is zero for an empty store", () => {
     expect(daysCovered(state([])).days).toBe(0);
+  });
+});
+
+describe("beReady", () => {
+  it("scores days against the 3-day Be Ready advice, rounding down", () => {
+    // 9 L a day needed; 26 L lasts 2.89 days, which must not show as 2.9 or 3.
+    const b = beReady(state([fromCat("water2", 13), fromCat("oats", 5)]));
+    expect(b.score).toBe(2.8);
+    expect(b.met).toBe(false);
+    expect(b.label).toBe("Be Ready: 2.8 of 3 days");
+  });
+  it("caps at 3 and stays on 3 days when the household aims for 7", () => {
+    const big = [fromCat("water5", 30), fromCat("oats", 20), fromCat("peaches", 60), fromCat("chickpeas", 30)];
+    const b = beReady(state(big, { house: { ...house, days: 7 } }));
+    expect(b.score).toBe(3);
+    expect(b.met).toBe(true);
+    expect(b.label).toBe("Be Ready: 3 of 3 days");
+  });
+  it("is 0 of 3 for an empty store", () => {
+    expect(beReady(state([])).label).toBe("Be Ready: 0 of 3 days");
   });
 });
 

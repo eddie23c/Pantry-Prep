@@ -35,7 +35,7 @@ export function Onboarding() {
       if (!keepExample) { s.items = []; s.example = false; s.picked = []; }
     });
     go(keepExample ? "home" : "store");
-    if (!keepExample) toast("Tap + to scan or add your first food");
+    if (!keepExample) toast("Tap + and take one photo of your shelf");
   };
   const h = state.house, tg = targets(h);
 
@@ -46,9 +46,9 @@ export function Onboarding() {
         {step === 0 && (
           <>
             <div className="ob-hero"><img src="./icon.svg" alt="" width={96} height={96} /><span className="ob-wm">Pantry Prep</span></div>
-            <h1 id="ob-h" ref={heading} tabIndex={-1}>Be ready for three days</h1>
-            <p>If shops, power or water stop for a few days, would your home have enough to eat and drink? Pantry Prep helps you build a store that lasts, following the UK Government's <b>Be Ready</b> advice.</p>
-            <ul className="ob-points"><li>See how many days your food and water last</li><li>Get a shopping list that fills the gaps</li><li>Find meals you can make without power, and print recipe cards</li></ul>
+            <h1 id="ob-h" ref={heading} tabIndex={-1}>One photo of your shelf. Not a barcode per tin.</h1>
+            <p>Snap your cupboard and Pantry Prep lists every tin, pack and bottle in one go. Then it shows your <b>Be Ready</b> score: how many of the 3 days the UK Government advises your food and water would last.</p>
+            <ul className="ob-points"><li>One photo adds the whole shelf. Check the list and you're done</li><li>See your Be Ready score, out of 3 days</li><li>Get a shopping list that fills the gaps, meals you can make without power, and recipe cards to print</li></ul>
             <p className="small muted">Free to use, with no limit on how much you store. Everything stays on this phone. No account, no sign-up.</p>
             <button className="btn primary block" onClick={() => setStep(1)}>Get started</button>
           </>

@@ -10,8 +10,8 @@ const base = process.env.APP_URL || "http://localhost:4173/";
 const font = path.resolve(__dirname, "../node_modules/@fontsource-variable/bricolage-grotesque/files/bricolage-grotesque-latin-wght-normal.woff2");
 
 const SHOTS = [
-  { file: "1-days-covered", title: "Know how many days your food lasts", go: null },
-  { file: "2-add-food", title: "Add food in seconds", go: "add" },
+  { file: "1-photo-scan", title: "One photo of your shelf, not a barcode per tin", go: "add" },
+  { file: "2-be-ready", title: "Your Be Ready score, out of 3 days", go: null },
   { file: "3-store", title: "Every tin, pack and bottle in one place", go: "Store" },
   { file: "4-recipes", title: "Meals you can make without power", go: "Recipes" },
   { file: "5-print", title: "Plan your kit and print cards for the cupboard", go: "Prepare" },

@@ -41,6 +41,7 @@ export function Home() {
   const t = C.totals(state.items), tg = C.targets(state.house), h = state.house, people = C.people(h);
   const d = C.daysCovered(state);
   const pct = d.days / h.days, lv = C.level(pct);
+  const br = C.beReady(state), aimsHigher = h.days > C.BE_READY_DAYS;
   const ringCol = lv === "ok" ? "var(--brass)" : lv === "warn" ? "#f5b65a" : "#f4946f";
   const togo = Math.max(0, tg.kcal - t.kcal);
   const minis = [
@@ -58,12 +59,13 @@ export function Home() {
     <>
       {state.example && <div className="banner"><b>You are looking at an example store.</b><span className="small">Clear it from the Store tab, then add your own food with the + button.</span></div>}
       <div className="card hero">
-        <div className="card-head" style={{ width: "100%" }}><h2>Days covered</h2><span className={`status-chip st-${lv}`}>{LEVEL_WORD[lv]}</span></div>
-        <div className="ring-wrap">
+        <div className="card-head" style={{ width: "100%" }}><h2>{aimsHigher ? "Days covered" : "Be Ready score"}</h2><span className={`status-chip st-${lv}`}>{LEVEL_WORD[lv]}</span></div>
+        <div className="ring-wrap" role="img" aria-label={aimsHigher ? `${C.fmtScore(C.floorTenth(d.days))} of ${plural(h.days, "day", "days")} covered` : br.label}>
           <Ring pct={pct} color={ringCol} size={190} stroke={16} />
-          <div className="ring-center"><span className="big num"><CountUp value={d.days} format={(n) => n.toFixed(1)} /></span><span className="lbl">of {plural(h.days, "day", "days")}</span></div>
+          <div className="ring-center" aria-hidden="true"><span className="big num"><CountUp value={C.floorTenth(d.days)} format={(n) => C.fmtScore(C.floorTenth(n))} /></span><span className="lbl">of {plural(h.days, "day", "days")}</span></div>
         </div>
-        <p className="small muted">{pct >= 1 ? `Food and water both last the full ${plural(h.days, "day", "days")}.` : `Your ${d.limiter} runs out first. Food lasts ${d.food.toFixed(1)} days, water ${d.water.toFixed(1)} days.`}</p>
+        {aimsHigher && <p className={`be-ready-line${br.met ? " met" : ""}`}><b>{br.label}</b>{br.met ? ". Now building to " + plural(h.days, "day", "days") + "." : ""}</p>}
+        <p className="small muted">{!aimsHigher && !br.met ? "The UK Government's Be Ready advice is food and water for at least 3 days. " : ""}{pct >= 1 ? `Food and water both last the full ${plural(h.days, "day", "days")}.` : `Your ${d.limiter} runs out first. Food lasts ${d.food.toFixed(1)} days, water ${d.water.toFixed(1)} days.`}</p>
         <div className="equation num">
           <div className="t"><span className="v">{fmt(tg.kcal)}</span><span className="k">Needed kcal</span></div><span className="op">−</span>
           <div className="t"><span className="v">{fmt(t.kcal)}</span><span className="k">In store</span></div><span className="op">=</span>
