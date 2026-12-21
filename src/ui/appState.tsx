@@ -15,6 +15,7 @@ export type SheetState =
   | { kind: "diet" }
   | { kind: "feedback" }
   | { kind: "rotate" }
+  | { kind: "shop" }
   | { kind: "legal"; page: string };
 
 export interface ToastAction { label: string; run: () => void }

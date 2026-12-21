@@ -10,6 +10,7 @@ import { Recipes } from "./Recipes";
 import { AboutSheet, DietSheet, FeedbackSheet, ItemSheet, LegalSheet, RecipeSheet } from "./Sheets";
 import { Store } from "./Store";
 import { RotateSheet, useRotateCount } from "./Rotate";
+import { ShopSheet } from "./Shop";
 import { useApp, type Screen } from "./appState";
 
 const TITLES: Record<Screen, string> = { home: "Your store", store: "Food store", recipes: "Recipes", prepare: "Be prepared" };
@@ -77,6 +78,7 @@ function CurrentSheet() {
     case "diet": return <DietSheet />;
     case "feedback": return <FeedbackSheet />;
     case "rotate": return <RotateSheet />;
+    case "shop": return <ShopSheet />;
     case "legal": return <LegalSheet page={sheet.page} />;
   }
 }

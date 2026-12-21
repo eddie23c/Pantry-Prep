@@ -1,6 +1,6 @@
 // Privacy notice, terms of use and accessibility statement, shown in the app's sheet.
 // Plain English, written from ICO guidance. Update LAST_UPDATED whenever the wording changes.
-export const LAST_UPDATED = "26 November 2026";
+export const LAST_UPDATED = "30 November 2026";
 const CONTACT = '<a href="https://github.com/eddie23c/Pantry-Prep/issues" target="_blank" rel="noopener">the Pantry Prep project page on GitHub</a>';
 
 export type LegalPage = "privacy" | "terms" | "accessibility";
@@ -18,7 +18,7 @@ export const LEGAL: Record<LegalPage, { title: string; html: string }> = {
 <li><b>Loading the app.</b> The app is hosted on GitHub Pages. Like any website, GitHub receives your IP address and browser details when the app loads, and may keep them in its logs for security. See <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement" target="_blank" rel="noopener">GitHub's privacy statement</a>.</li>
 <li><b>Barcode scanning.</b> The camera reads the barcode on your phone. Only the barcode number is sent to <a href="https://world.openfoodfacts.org/privacy" target="_blank" rel="noopener">Open Food Facts</a> to look up the product. Your camera picture is never sent.</li>
 <li><b>Photo scanning.</b> Your photos are shrunk on your phone and sent to the Pantry Prep scanner (run on Cloudflare), which passes them to Anthropic, the company that makes Claude, to find the food in them. The scanner does not keep the photos. It counts scans against a random id stored on your phone and your internet address, only to apply the daily limit, and forgets these counts every day. Anthropic's <a href="https://www.anthropic.com/legal/privacy" target="_blank" rel="noopener">privacy policy</a> and API terms apply while it processes them. If you add your own Anthropic API key instead, photos go straight from your phone to Anthropic, and your key is stored only on this device and is not included in backups. If you open Pantry Prep inside Claude, scans run through your own Claude account, and the photos are still not kept by Pantry Prep.</li>
-<li><b>Links.</b> Links to gov.uk and other sites open those sites, which have their own privacy policies.</li>
+<li><b>Links.</b> Links to gov.uk and other sites open those sites, which have their own privacy policies. Shopping links open a search at Tesco, Sainsbury's or Amazon. Nothing about your store is sent, only the name of the item you tapped. Those shops may set their own cookies once you are on their site. If a link earns Pantry Prep a commission, the app says so next to it.</li>
 </ul>
 <h3>Allergies and diet</h3>
 <p>Allergy and diet choices can say something about your health, so they never leave your phone. They are only used to hide recipes that may not suit you.</p>
@@ -48,7 +48,7 @@ export const LEGAL: Record<LegalPage, { title: string; html: string }> = {
 <h3>Liability</h3>
 <p>We take care to make Pantry Prep accurate, but we cannot promise it is complete or error-free. As far as the law allows, we are not liable for any loss arising from using it. Nothing here limits liability that cannot be limited by law, such as for death or personal injury caused by negligence.</p>
 <h3>Other sites and data</h3>
-<p>Product data comes from <a href="https://world.openfoodfacts.org/" target="_blank" rel="noopener">Open Food Facts</a> under the Open Database Licence. Links to other sites are for information; we do not control or endorse them.</p>
+<p>Product data comes from <a href="https://world.openfoodfacts.org/" target="_blank" rel="noopener">Open Food Facts</a> under the Open Database Licence. Typical nutrition values are based on the UK Composition of Foods Integrated Dataset (CoFID), published under the Open Government Licence. Shopping links are suggestions; prices, stock and products are up to each shop. Links to other sites are for information; we do not control or endorse them.</p>
 <h3>Law</h3>
 <p>These terms are governed by the law of England and Wales.</p>
 <p class="small muted">Last updated ${LAST_UPDATED}.</p>`,

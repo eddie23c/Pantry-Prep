@@ -2,6 +2,7 @@
 // Open Food Facts is a free, open database of food products (ODbL licence).
 // Pure functions only, tested in off.test.ts. The network call lives in barcode.ts.
 import type { GroupId } from "./data";
+import { packSize, referenceFor } from "./nutrition";
 
 export interface OffProduct {
   product_name?: string;
@@ -27,6 +28,8 @@ export interface BarcodeDraft {
   litres: number;
   /** True when the pack size was missing, so per-pack figures assume 100 g. */
   guessedSize: boolean;
+  /** True when Open Food Facts had no nutrition, so the figures are typical for this kind of food. */
+  typical?: boolean;
 }
 
 /** EAN-13, EAN-8, UPC-A and UPC-E: 8 to 14 digits. */
@@ -91,17 +94,7 @@ const n = (v: unknown) => {
   return Number.isFinite(x) && x >= 0 ? x : 0;
 };
 
-/** Pack size in grams or millilitres, from the structured field or the label text ("4 x 400 g"). */
-export function packSize(p: OffProduct): number {
-  const q = n(p.product_quantity);
-  const unit = (p.product_quantity_unit || "g").toLowerCase();
-  if (q > 0) return unit === "kg" || unit === "l" ? q * 1000 : unit === "cl" ? q * 10 : q;
-  const m = (p.quantity || "").toLowerCase().replace(",", ".").match(/(?:(\d+)\s*[x×]\s*)?(\d+(?:\.\d+)?)\s*(kg|g|ml|cl|l)\b/);
-  if (!m) return 0;
-  const mult = m[1] ? Number(m[1]) : 1;
-  const unitMult = ({ kg: 1000, l: 1000, cl: 10 } as Record<string, number>)[m[3]] ?? 1;
-  return mult * Number(m[2]) * unitMult;
-}
+export { packSize };
 
 const r1 = (v: number) => Math.round(v * 10) / 10;
 
@@ -113,6 +106,8 @@ export function toDraft(code: string, p: OffProduct): BarcodeDraft {
   let kcal100 = n(nt["energy-kcal_100g"]);
   if (!kcal100 && n(nt["energy_100g"])) kcal100 = n(nt["energy_100g"]) / 4.184; // kJ to kcal
   const per = (v: number) => Math.round((v * grams) / 100);
+  // No nutrition on Open Food Facts: use the reference figure for this kind of food.
+  const ref = !kcal100 && group !== "water" ? referenceFor(kind, `${p.product_name_en || p.product_name || ""}`) : null;
   const name = [p.brands?.split(",")[0]?.trim(), (p.product_name_en || p.product_name || "").trim()].filter(Boolean).join(" ") || "Scanned product";
   const portionG = kind ? PORTION[kind] : 0;
   return {
@@ -121,11 +116,12 @@ export function toDraft(code: string, p: OffProduct): BarcodeDraft {
     pack: (p.quantity || (size ? `${size} g` : "")).slice(0, 30),
     group,
     kind,
-    kcal: group === "water" ? 0 : per(kcal100),
-    protein: group === "water" ? 0 : per(n(nt["proteins_100g"])),
-    fibre: group === "water" ? 0 : per(n(nt["fiber_100g"])),
+    kcal: group === "water" ? 0 : per(ref ? ref.kcal : kcal100),
+    protein: group === "water" ? 0 : per(ref ? ref.protein : n(nt["proteins_100g"])),
+    fibre: group === "water" ? 0 : per(ref ? ref.fibre : n(nt["fiber_100g"])),
     portions: portionG ? Math.max(1, Math.round(grams / portionG)) : 0,
     litres: group === "water" ? r1(grams / 1000) : 0,
     guessedSize: !size,
+    ...(ref ? { typical: true } : {}),
   };
 }

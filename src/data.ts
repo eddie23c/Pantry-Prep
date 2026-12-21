@@ -15,6 +15,8 @@ export interface CatalogueItem {
   fibre: number;
   portions: number;
   litres?: number;
+  /** Search words for supermarket links, when name and pack size don't find it well. */
+  shop?: string;
 }
 
 export interface Ingredient {
@@ -44,6 +46,8 @@ export interface KitItem {
   look?: string;
   /** Only listed for homes with pets, or with a baby or toddler. */
   when?: "pets" | "baby";
+  /** Amazon UK search words for buying it. */
+  buy?: string;
 }
 
 // Typical figures per pack (approximate, from common UK supermarket labels).
@@ -70,7 +74,7 @@ export const KINDS: Record<string, string> = {
 
 export const CATALOGUE: CatalogueItem[] = [
   { id: "water2", name: "Bottled water", pack: "2 L", group: "water", kind: "water", kcal: 0, protein: 0, fibre: 0, portions: 0, litres: 2 },
-  { id: "water5", name: "Bottled water", pack: "5 L", group: "water", kind: "water", kcal: 0, protein: 0, fibre: 0, portions: 0, litres: 5 },
+  { id: "water5", name: "Bottled water", pack: "5 L", group: "water", kind: "water", kcal: 0, protein: 0, fibre: 0, portions: 0, litres: 5, shop: "still water 5l" },
   { id: "tuna", name: "Tuna chunks", pack: "145 g tin", group: "protein", kind: "fish", kcal: 110, protein: 25, fibre: 0, portions: 1 },
   { id: "sardines", name: "Sardines in oil", pack: "120 g tin", group: "protein", kind: "fish", kcal: 260, protein: 23, fibre: 0, portions: 1 },
   { id: "mackerel", name: "Mackerel in tomato sauce", pack: "125 g tin", group: "protein", kind: "fish", kcal: 250, protein: 18, fibre: 0, portions: 1 },
@@ -97,12 +101,12 @@ export const CATALOGUE: CatalogueItem[] = [
   { id: "oats", name: "Porridge oats", pack: "1 kg bag", group: "starchy", kind: "oats", kcal: 3700, protein: 110, fibre: 90, portions: 25 },
   { id: "oatcakes", name: "Oatcakes", pack: "250 g pack", group: "starchy", kind: "crackers", kcal: 1150, protein: 28, fibre: 20, portions: 8 },
   { id: "crackers", name: "Crackers", pack: "200 g pack", group: "starchy", kind: "crackers", kcal: 900, protein: 20, fibre: 6, portions: 6 },
-  { id: "wheatbisks", name: "Wholewheat cereal biscuits", pack: "24 pack", group: "starchy", kind: "cereal", kcal: 1600, protein: 54, fibre: 45, portions: 12 },
-  { id: "wraps", name: "Tortilla wraps, long-life", pack: "8 pack", group: "starchy", kind: "wraps", kcal: 1500, protein: 40, fibre: 15, portions: 8 },
+  { id: "wheatbisks", name: "Wholewheat cereal biscuits", pack: "24 pack", group: "starchy", kind: "cereal", kcal: 1600, protein: 54, fibre: 45, portions: 12, shop: "wholewheat cereal biscuits" },
+  { id: "wraps", name: "Tortilla wraps, long-life", pack: "8 pack", group: "starchy", kind: "wraps", kcal: 1500, protein: 40, fibre: 15, portions: 8, shop: "tortilla wraps" },
   { id: "pasta", name: "Dried pasta", pack: "500 g bag", group: "starchy", kind: "pasta", kcal: 1750, protein: 60, fibre: 15, portions: 6 },
   { id: "ricepouch", name: "Microwave rice pouch", pack: "250 g pouch", group: "starchy", kind: "rice", kcal: 400, protein: 8, fibre: 2, portions: 2 },
   { id: "noodles", name: "Instant noodles", pack: "85 g pack", group: "starchy", kind: "noodles", kcal: 380, protein: 8, fibre: 2, portions: 1 },
-  { id: "uht", name: "UHT semi-skimmed milk", pack: "1 L carton", group: "dairy", kind: "milk", kcal: 460, protein: 34, fibre: 0, portions: 5 },
+  { id: "uht", name: "UHT semi-skimmed milk", pack: "1 L carton", group: "dairy", kind: "milk", kcal: 460, protein: 34, fibre: 0, portions: 5, shop: "uht semi skimmed milk 1l" },
   { id: "oatdrink", name: "Oat drink, long-life", pack: "1 L carton", group: "dairy", kind: "milk", kcal: 450, protein: 10, fibre: 8, portions: 5 },
   { id: "milkpowder", name: "Dried skimmed milk", pack: "340 g tin", group: "dairy", kind: "milk", kcal: 1200, protein: 120, fibre: 0, portions: 17 },
   { id: "ricepud", name: "Rice pudding", pack: "400 g tin", group: "dairy", kind: "pudding", kcal: 360, protein: 13, fibre: 1, portions: 2 },
@@ -110,7 +114,7 @@ export const CATALOGUE: CatalogueItem[] = [
   { id: "oil", name: "Olive oil", pack: "500 ml bottle", group: "oils", kind: "oil", kcal: 4100, protein: 0, fibre: 0, portions: 0 },
   { id: "honey", name: "Honey", pack: "340 g jar", group: "other", kind: "honey", kcal: 1100, protein: 1, fibre: 0, portions: 0 },
   { id: "jam", name: "Strawberry jam", pack: "340 g jar", group: "other", kind: "honey", kcal: 850, protein: 1, fibre: 2, portions: 0 },
-  { id: "bars", name: "Cereal bars", pack: "6 pack", group: "other", kind: "snack", kcal: 800, protein: 12, fibre: 10, portions: 0 },
+  { id: "bars", name: "Cereal bars", pack: "6 pack", group: "other", kind: "snack", kcal: 800, protein: 12, fibre: 10, portions: 0, shop: "cereal bars" },
   { id: "choc", name: "Dark chocolate", pack: "100 g bar", group: "other", kind: "snack", kcal: 550, protein: 8, fibre: 10, portions: 0 }
 ];
 export const CAT: Record<string, CatalogueItem> = Object.fromEntries(CATALOGUE.map((c) => [c.id, c]));
@@ -173,18 +177,18 @@ export const EXAMPLE: [string, number][] = [
 ];
 
 export const KIT: KitItem[] = [
-  { id: "water", label: "Bottled water, 3 L per person per day", auto: "water" },
+  { id: "water", label: "Bottled water, 3 L per person per day", auto: "water", buy: "water container 20 litre" },
   { id: "food", label: "Non-perishable food for every day", auto: "food" },
-  { id: "torch", label: "Torch (battery or wind-up)", look: "torch, flashlight or head torch" },
-  { id: "batteries", label: "Spare batteries", look: "packs of AA, AAA or other batteries" },
-  { id: "radio", label: "Battery or wind-up FM radio", look: "battery, solar or wind-up radio" },
-  { id: "powerbank", label: "Charged power bank", look: "portable power bank or battery pack for phones" },
+  { id: "torch", label: "Torch (battery or wind-up)", look: "torch, flashlight or head torch", buy: "wind up torch" },
+  { id: "batteries", label: "Spare batteries", look: "packs of AA, AAA or other batteries", buy: "AA batteries long life" },
+  { id: "radio", label: "Battery or wind-up FM radio", look: "battery, solar or wind-up radio", buy: "wind up FM radio" },
+  { id: "powerbank", label: "Charged power bank", look: "portable power bank or battery pack for phones", buy: "power bank" },
   { id: "cash", label: "Cash and cards", look: "banknotes, coins or a wallet set aside" },
-  { id: "documents", label: "Copies of ID and key documents", look: "document wallet, folder or waterproof pouch of papers" },
-  { id: "firstaid", label: "First aid kit", look: "first aid kit or box" },
+  { id: "documents", label: "Copies of ID and key documents", look: "document wallet, folder or waterproof pouch of papers", buy: "waterproof document wallet" },
+  { id: "firstaid", label: "First aid kit", look: "first aid kit or box", buy: "first aid kit" },
   { id: "medication", label: "Essential medication", look: "medicine boxes, tablets or prescription bags" },
-  { id: "warmth", label: "Blankets, sleeping bags, warm clothes", look: "blankets, sleeping bags, foil blankets or warm clothing" },
-  { id: "hygiene", label: "Hand sanitiser, wet wipes, toiletries", look: "hand sanitiser, wet wipes, toilet roll or toiletries" },
+  { id: "warmth", label: "Blankets, sleeping bags, warm clothes", look: "blankets, sleeping bags, foil blankets or warm clothing", buy: "emergency foil blankets" },
+  { id: "hygiene", label: "Hand sanitiser, wet wipes, toiletries", look: "hand sanitiser, wet wipes, toilet roll or toiletries", buy: "hand sanitiser" },
   { id: "baby", label: "Baby formula, nappies and wipes", look: "baby formula, nappies or baby wipes", when: "baby" },
   { id: "pets", label: "Pet food and water", look: "pet food tins, bags or pouches", when: "pets" }
 ];
