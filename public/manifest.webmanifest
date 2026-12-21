@@ -1,7 +1,7 @@
 {
   "name": "Pantry Prep",
   "short_name": "Pantry Prep",
-  "description": "Build and check a 3-day emergency food and water store.",
+  "description": "One photo of your shelf, not a barcode per tin. See your Be Ready score out of 3 days.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

@@ -1,8 +1,9 @@
 # Pantry Prep
 
-Pantry Prep helps UK households build and check a 3-day emergency food and water store, as the UK Government's [Be Ready](https://beready.campaign.gov.uk/be-ready-for-emergencies/) campaign advises.
+**One photo of your shelf, not a barcode per tin.** Pantry Prep helps UK households build and check a 3-day emergency food and water store, as the UK Government's [Be Ready](https://beready.campaign.gov.uk/be-ready-for-emergencies/) campaign advises.
 
 - **Photo scan (the main way to add food):** take one photo of a pile of food or a shelf, Claude lists every item, you fix counts and add. Search and barcodes are there for odd items.
+- **Be Ready score:** "Be Ready: X of 3 days", how many of the government's 3 days your food and water cover (rounded down). Households aiming for 7 or 14 days see their own goal in the ring and the Be Ready score underneath.
 - **Dashboard:** how many days your food and water last, plus water, protein, fibre and Eatwell food-group progress.
 - **Store:** a food diary of what you hold, with quick add from a list of common store-cupboard foods.
 - **Top up:** a shopping list that closes every gap.

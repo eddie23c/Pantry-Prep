@@ -3,7 +3,7 @@ import { CORS, OFF_BEANS, onboard, PHOTO, SCAN_REPLY, tab } from "./helpers";
 
 test("first visit: welcome screens, then an empty store", async ({ page }) => {
   await page.goto("./");
-  await expect(page.getByRole("heading", { name: "Be ready for three days" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "One photo of your shelf. Not a barcode per tin." })).toBeVisible();
   await page.getByRole("button", { name: "Get started" }).click();
   await page.getByRole("button", { name: "More adults" }).click();
   await page.getByRole("radio", { name: "7 days" }).click();
@@ -13,6 +13,13 @@ test("first visit: welcome screens, then an empty store", async ({ page }) => {
   await expect(page.locator("#house-label")).toHaveText("4 people · 7 days");
   await page.reload();
   await expect(page.locator(".onboard")).toHaveCount(0);
+});
+
+test("dashboard shows the Be Ready score out of 3 days", async ({ page }) => {
+  await onboard(page);
+  await tab(page, "Dashboard");
+  await expect(page.getByRole("heading", { name: "Be Ready score" })).toBeVisible();
+  await expect(page.getByRole("img", { name: "Be Ready: 0 of 3 days" })).toBeVisible();
 });
 
 test("add food from the list and see days covered rise", async ({ page }) => {
