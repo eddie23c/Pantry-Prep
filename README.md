@@ -39,9 +39,19 @@ It installs to the home screen and works offline after the first visit.
 
 The app sends shrunk photos (1,400 px, about 300 KB each, up to 3 per scan) to a tiny Cloudflare Worker in `worker/`. The worker holds the Anthropic key, checks the daily limits and asks Claude Haiku 5.5 to list the food. Nobody using the app needs a key. People can still add their own Anthropic key on the Prepare tab for unlimited scans.
 
-**Limits** (in `worker/wrangler.toml`, counted in photos, reset at midnight UTC): 12 per phone, 36 per internet address, 300 for everyone together. An optional invite code keeps strangers out.
+**Stopping abuse** (all on Cloudflare's free plan, settings in `worker/wrangler.toml`):
 
-**Cost:** about $0.002 (0.15p) per photo with Haiku 5.5, so 1,000 photos is roughly £1.50. The 300-a-day total cap means the most it can ever spend is about 60p a day. Cloudflare's free plan covers the worker. Set a monthly spend limit in the Anthropic console as a backstop.
+- **Daily limits**, counted in photos, reset at midnight UTC: 12 per phone, 36 per internet address, 300 for everyone together. An optional invite code keeps strangers out.
+- **Burst limit:** 9 photos per internet address in any 10 minutes (`IP_BURST_PHOTOS`), so a script can't fire off a day's allowance at once.
+- **Spending guard:** the worker adds up what each Claude call really cost and stops scanning for the day at $3 or for the month at $25 (`DAILY_SPEND_USD`, `MONTHLY_SPEND_USD`). Compare scans count too.
+- **Only the app can use it:** requests from other websites are refused, and with Turnstile keys set, every scan also passes Cloudflare's invisible "are you a person" check, which stops scripts that fake the website.
+- **Small photos only:** the app shrinks each photo to 1,400 px and re-saves it until it is under about 450 KB. The worker refuses anything that is not a real JPEG, is over 2,000 px or about 1 MB, or a request over the size of the allowed photos.
+- **Free photo scans a month:** each phone gets 3 free photo scans a month (`FREE_MONTHLY_SCANS`; one scan is one press of Find food, up to 3 photos), back on the 1st (UTC). An internet address can use at most 20 a month across all its phones (`IP_MONTHLY_SCANS`), so clearing the app for a new phone id does not give endless scans. Once they are used, the app shows a card with search, barcode and a "Plus, coming soon" note instead of the camera, and uploads nothing. A scan that fails or is refused does not use one up. Set `FREE_MONTHLY_SCANS = "0"` to turn the cap off. Paid phones get `PLUS_MONTHLY_SCANS` (0 = no monthly cap) once a paid plan exists. The card's wording is in `src/ui/AddSheet.tsx`, and the number and Plus price it shows are `FREE_SCANS_PER_MONTH` and `PLUS` in `src/scan.ts`.
+- **Paid tier hook:** `deviceAllowance` in `worker/src/rules.ts` gives a paid phone `PLUS_DAILY_PHOTOS` (60) once a paid plan exists. Everyone is on free for now.
+
+**Turnstile setup (optional, recommended before a public launch):** in Cloudflare, **Turnstile → Add widget**, name it Pantry Prep, add the hostname `eddie23c.github.io`, choose **Invisible**. Add the site key as a repository variable `TURNSTILE_SITE_KEY` and the secret key as a repository secret `TURNSTILE_SECRET`, then re-run **Deploy scan worker** and **Deploy to GitHub Pages**. Leave both unset to keep the check off.
+
+**Cost:** about $0.002 (0.15p) per photo with Haiku 5.5, so 1,000 photos is roughly £1.50. The 300-a-day total cap means everyday scans spend at most about 60p a day, and the spending guard stops everything at $3 a day or $25 a month whatever the model. Cloudflare's free plan covers the worker. Set a monthly spend limit in the Anthropic console (at or above `MONTHLY_SPEND_USD`) as the final backstop.
 
 **Choosing the model (accuracy first).** Testers can compare models on real photos before the beta settles on one:
 

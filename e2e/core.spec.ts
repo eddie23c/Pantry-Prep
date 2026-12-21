@@ -214,6 +214,45 @@ test("photo scan: daily limit message, and search is one tap away", async ({ pag
   await expect(page.getByPlaceholder("Search tins, packets, water…")).toBeVisible();
 });
 
+test("photo scan: free scans a month, then search, barcode and Plus", async ({ page }) => {
+  let left = 2;
+  let calls = 0;
+  await page.route("https://scan.test/scan", (r) => {
+    if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: CORS });
+    calls++;
+    if (left <= 0) return r.fulfill({ status: 429, headers: CORS, json: { error: "monthly_limit", freeLeft: 0, resets: "2027-01-01" } });
+    left--;
+    return r.fulfill({ headers: CORS, json: { ...SCAN_REPLY, remaining: 11, freeLeft: left, resets: "2027-01-01" } });
+  });
+  await onboard(page);
+  await page.getByRole("button", { name: "Add food" }).click();
+  await page.locator("#photo-input").setInputFiles(PHOTO);
+  await page.getByRole("button", { name: "Find food in 1 photo" }).click();
+  await expect(page.getByText("Found 3 products")).toBeVisible();
+  await page.getByRole("button", { name: "Add and scan the next shelf" }).click();
+  await expect(page.getByText("1 free photo scan left this month")).toBeVisible();
+  await page.locator("#photo-input").setInputFiles(PHOTO);
+  await page.getByRole("button", { name: "Find food in 1 photo" }).click();
+  await expect(page.getByText("Found 3 products")).toBeVisible();
+  await page.getByRole("button", { name: /^Add \d+ items to store/ }).click();
+  // Out of free scans: the app says so next time, without uploading anything.
+  await page.getByRole("button", { name: "Add food" }).click();
+  await expect(page.getByText("You've used this month's free photo scans")).toBeVisible();
+  await expect(page.getByText("come back on 1 January")).toBeVisible();
+  await expect(page.getByText("Pantry Prep Plus")).toBeVisible();
+  await expect(page.locator("#photo-input")).toHaveCount(0);
+  expect(calls).toBe(2);
+  await page.getByRole("button", { name: "Scan a barcode" }).click();
+  await expect(page.getByRole("tab", { name: "Barcode" })).toHaveAttribute("aria-selected", "true");
+  // "Check again" asks the scanner, which still says none are left.
+  await page.getByRole("tab", { name: "Photo" }).click();
+  await page.getByRole("button", { name: "Check again" }).click();
+  await page.locator("#photo-input").setInputFiles(PHOTO);
+  await page.getByRole("button", { name: "Find food in 1 photo" }).click();
+  await expect(page.getByText("You've used this month's free photo scans")).toBeVisible();
+  expect(calls).toBe(3);
+});
+
 test("tester: compare models on one photo, pick the most accurate, see the tally", async ({ page }) => {
   const votes: string[] = [];
   const run = (model: string, count: number, usd: number) => ({ model, ok: true, seconds: 9, usd, food: [{ ...SCAN_REPLY.food[0], count }], kit: [] });
