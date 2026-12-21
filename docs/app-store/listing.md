@@ -24,7 +24,7 @@ Character limits are Apple's. Counts are shown so edits stay inside them.
 | --- | --- |
 | Support URL | https://eddie23c.github.io/Pantry-Prep/support.html |
 | Marketing URL (optional) | https://eddie23c.github.io/Pantry-Prep/ |
-| Privacy Policy URL | https://eddie23c.github.io/Pantry-Prep/#privacy |
+| Privacy Policy URL | https://eddie23c.github.io/Pantry-Prep/privacy.html |
 
 ## Promotional text (170)
 
