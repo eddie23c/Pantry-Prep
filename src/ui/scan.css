@@ -20,3 +20,9 @@
 .tally td { text-align: right; }
 .scan-bb { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: .74rem; color: var(--muted); margin-top: 2px; }
 .scan-bb input { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 8px; padding: 3px 6px; font: 600 .78rem var(--font); min-height: 30px; }
+.out-of-scans { display: grid; gap: 10px; }
+.out-of-scans p { margin: 0; }
+.out-of-scans .link-btn { justify-self: center; }
+.plus-note { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; display: grid; gap: 4px; }
+.plus-note p { margin: 0; }
+.plus-note .soon { margin-left: 8px; font-size: .75rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--brand); color: var(--brand-ink); }

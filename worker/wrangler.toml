@@ -25,8 +25,18 @@ BURST_MINUTES = "10"
 # Keep MONTHLY_SPEND_USD at or below the monthly limit set in the Anthropic console.
 DAILY_SPEND_USD = "3"
 MONTHLY_SPEND_USD = "25"
+# Free photo scans a month, per phone (one scan = one press of Find food, up to 3 photos).
+# Resets on the 1st of each month (UTC). After that, people add food by search or barcode, or
+# upgrade to Plus once it exists. Set to "0" to turn the monthly cap off.
+FREE_MONTHLY_SCANS = "3"
+# Monthly scans one internet address may use across all its phones, so clearing the app to get
+# a new phone id does not give endless free scans. Homes and mobile networks share addresses,
+# so keep this several phones' worth. "0" = no address cap.
+IP_MONTHLY_SCANS = "20"
 # Paid tier (not live yet): daily photos for a paid phone. See deviceAllowance in src/rules.ts.
 PLUS_DAILY_PHOTOS = "60"
+# Paid tier (not live yet): monthly scans for a paid phone. "0" = no monthly cap (daily caps still apply).
+PLUS_MONTHLY_SCANS = "0"
 # Compare scans (testers only): one photo through each of these models side by side.
 COMPARE_MODELS = "claude-haiku-5-5,claude-sonnet-5-5,claude-opus-5-5"
 TESTER_DAILY_COMPARES = "20"

@@ -2,7 +2,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { renderBarcodePane, stopBarcode } from "../barcode";
 import { CAT, CATALOGUE, GROUP_ORDER, GROUPS, KINDS } from "../data";
-import { getApiKey, getInviteCode, getTesterCode, MAX_PHOTOS, SCAN_URL, ScanError, scanCompare, scanHosted, scanWithApiKey, sendVote, setInviteCode, modelLabel, type CompareRun } from "../scan";
+import {
+  FREE_SCANS_PER_MONTH, getApiKey, getFreeScans, getInviteCode, getTesterCode, MAX_PHOTOS, PLUS, SCAN_URL, ScanError, saveFreeScans,
+  scanCompare, scanHosted, scanWithApiKey, sendVote, setInviteCode, modelLabel, type CompareRun, type FreeScans,
+} from "../scan";
 import { CompareResults } from "./Compare";
 import { kitFrom, normalise, samplePrompt, type ScannedItem } from "../scanResult";
 import { fromCat, uid } from "../storage";
@@ -97,6 +100,7 @@ const KEY_ERRORS: Record<string, string> = {
   network: "No connection. Photo scanning needs the internet, but you can still add food by hand.",
   daily_limit: "That's all the photo scans for today on this phone. They reset at midnight. You can still search or scan barcodes.",
   busy: "Photo scanning is full for today. Try again tomorrow, or search or scan barcodes for now.",
+  monthly_limit: "That's all your free photo scans for this month. You can still search or scan barcodes.",
   slow_down: "That's a lot of scans in a few minutes. Take a short break and try again in 10 minutes.",
   human_check: "We couldn't check you're a person, not a robot. Try again, and tick the box if one appears.",
   too_big: `Up to ${MAX_PHOTOS} photos per scan.`, bad_code: "That invite code is not right. Check it and try again.",
@@ -111,7 +115,30 @@ const SAMPLE_ERRORS: Record<string, string> = {
 
 type Route = "hosted" | "key" | "sample";
 
-function ScanPane({ onMissing }: { onMissing: () => void }) {
+/** "1 January" from YYYY-MM-DD, or "next month" if unknown. */
+function whenBack(resets: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(resets)) return "next month";
+  return `on ${new Date(`${resets}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "UTC" })}`;
+}
+
+/** Shown in place of the camera once this month's free photo scans are used up. */
+function OutOfScans({ free, onSearch, onBarcode, onRecheck }: { free: FreeScans; onSearch: () => void; onBarcode: () => void; onRecheck: () => void }) {
+  return (
+    <div className="card out-of-scans">
+      <b>You've used this month's free photo scans</b>
+      <p className="small muted">Everyone gets {plural(FREE_SCANS_PER_MONTH, "free photo scan", "free photo scans")} a month, and they come back {whenBack(free.resets)}. Until then, searching the food list and scanning barcodes are free and unlimited.</p>
+      <button className="btn primary block" onClick={onSearch}>Search the food list</button>
+      <button className="btn block" onClick={onBarcode}>Scan a barcode</button>
+      <div className="plus-note">
+        <span><b>{PLUS.name}</b>{!PLUS.live && <span className="soon">Coming soon</span>}</span>
+        <p className="small">More photo scans each month for {PLUS.price}. It pays for the AI that reads your photos and keeps the rest of Pantry Prep free.</p>
+      </div>
+      <button className="link-btn" onClick={onRecheck}>Check again</button>
+    </div>
+  );
+}
+
+function ScanPane({ onMissing, onBarcode }: { onMissing: () => void; onBarcode: () => void }) {
   const { state, update, closeSheet, go, toast } = useApp();
   const sample = useSampleAvailable();
   const hasKey = !!getApiKey();
@@ -127,6 +154,7 @@ function ScanPane({ onMissing }: { onMissing: () => void }) {
   const [busy, setBusy] = useState<AbortController | null>(null);
   const [left, setLeft] = useState<number | null>(null);
   const [needCode, setNeedCode] = useState(false);
+  const [free, setFree] = useState<FreeScans | null>(() => getFreeScans());
   const codeInput = useRef<HTMLInputElement>(null);
   const urls = useMemo(() => files.map((f) => URL.createObjectURL(f)), [files]);
   useEffect(() => () => urls.forEach((u) => URL.revokeObjectURL(u)), [urls]);
@@ -168,7 +196,7 @@ function ScanPane({ onMissing }: { onMissing: () => void }) {
       let data: unknown;
       if (route === "hosted") {
         const r = await scanHosted(files, ctl.signal);
-        data = r.data; setLeft(r.remaining);
+        data = r.data; setLeft(r.remaining); setFree(r.free);
       } else if (route === "key") data = await scanWithApiKey(files, ctl.signal);
       else data = await sampleP.then((s) => { if (!s) throw { code: "not_granted" }; return s.json(samplePrompt(), { images: files, signal: ctl.signal }); });
       showResult(data);
@@ -176,6 +204,7 @@ function ScanPane({ onMissing }: { onMissing: () => void }) {
       const c = ctl.signal.aborted ? "cancelled" : err && err.code;
       if (err instanceof ScanError) {
         if (err.remaining !== null) setLeft(err.remaining);
+        if (route === "hosted") setFree(getFreeScans());
         if (c === "code_needed" || c === "bad_code") setNeedCode(true);
         setMsg(KEY_ERRORS[c] || `The scan did not finish: ${err.message}`);
       } else setMsg(SAMPLE_ERRORS[c] || "The scan did not finish. Check your connection and try again.");
@@ -214,6 +243,14 @@ function ScanPane({ onMissing }: { onMissing: () => void }) {
     else { closeSheet(); go("store"); }
   };
 
+  const outOfFree = route === "hosted" && !compare && !scanned && !compared && free !== null && free.left <= 0;
+  if (outOfFree) {
+    return <OutOfScans free={free} onSearch={onMissing} onBarcode={onBarcode} onRecheck={() => { saveFreeScans(null); setFree(null); setMsg(""); }} />;
+  }
+  const leftNote = route !== "hosted" || compare ? ""
+    : free ? ` · ${plural(free.left, "free photo scan", "free photo scans")} left this month`
+    : left !== null ? ` · ${plural(left, "photo scan", "photo scans")} left today` : "";
+
   return (
     <>
       {!scanned && !compared && (
@@ -236,7 +273,7 @@ function ScanPane({ onMissing }: { onMissing: () => void }) {
               </span>
             ))}</div>
           )}
-          <span className="small muted">Up to {plural(max, "photo", "photos")} per scan{route === "hosted" && left !== null && !compare ? ` · ${plural(left, "photo scan", "photo scans")} left today` : ""}.</span>
+          <span className="small muted">Up to {plural(max, "photo", "photos")} per scan{leftNote}.</span>
           {canCompare && (
             <label className="compare-toggle small">
               <input type="checkbox" checked={compare} onChange={(e) => { setCompare(e.target.checked); if (e.target.checked && files.length > 1) setFiles(files.slice(0, 1)); }} />
@@ -310,7 +347,7 @@ export function AddSheet({ group, mode: initial }: { group?: string; mode?: AddM
     }>
       {mode === "search" && <SearchPane initialGroup={group || "all"} />}
       {mode === "barcode" && <BarcodePane />}
-      {mode === "scan" && <ScanPane onMissing={() => setMode("search")} />}
+      {mode === "scan" && <ScanPane onMissing={() => setMode("search")} onBarcode={() => setMode("barcode")} />}
     </Sheet>
   );
 }

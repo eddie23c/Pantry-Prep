@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   allowedOrigin, burstKey, codeMatches, compareModels, costUsd, decideTake, deviceAllowance, jpegSize, MAX_IMAGE_CHARS,
-  parseScanRequest, spendUsd, underSpendCaps, type Limit,
+  monthlyAllowance, monthlyLimits, nextMonthStart, parseScanRequest, spendUsd, underSpendCaps, type Limit,
 } from "./rules";
 
 /** The start of a real JPEG: SOI, a JFIF APP0 block, then a baseline frame header of w x h. */
@@ -69,6 +69,36 @@ describe("scan worker rules", () => {
     expect(decideTake({}, limits, 3)).toEqual({ ok: true, remaining: 9 });
     expect(decideTake({ "device:a": 10 }, limits, 3)).toEqual({ ok: false, error: "daily_limit", remaining: 2 });
     expect(decideTake({ total: 299 }, limits, 2)).toEqual({ ok: false, error: "busy", remaining: 12 });
+  });
+});
+
+describe("free scans a month", () => {
+  it("gives free phones a few scans and paid phones more or no cap", () => {
+    expect(monthlyAllowance("free", 3, 0)).toBe(3);
+    expect(monthlyAllowance("free", 0, 0)).toBeNull(); // cap turned off
+    expect(monthlyAllowance("plus", 3, 0)).toBeNull(); // paid: daily caps only
+    expect(monthlyAllowance("plus", 3, 50)).toBe(50);
+    expect(monthlyAllowance("plus", 3, 2)).toBe(3); // never less than free
+  });
+
+  it("counts per phone, with a looser cap per address", () => {
+    const limits = monthlyLimits("abcd-1234", "1.2.3.4", 3, 20);
+    expect(limits).toEqual([
+      { key: "device:abcd-1234", max: 3, error: "monthly_limit" },
+      { key: "ip:1.2.3.4", max: 20, error: "monthly_limit" },
+    ]);
+    expect(decideTake({}, limits, 1)).toEqual({ ok: true, remaining: 2 });
+    expect(decideTake({ "device:abcd-1234": 2 }, limits, 1)).toEqual({ ok: true, remaining: 0 });
+    expect(decideTake({ "device:abcd-1234": 3 }, limits, 1)).toEqual({ ok: false, error: "monthly_limit", remaining: 0 });
+    // A new phone id on an address that has used its share is still stopped.
+    expect(decideTake({ "ip:1.2.3.4": 20 }, limits, 1)).toMatchObject({ ok: false, error: "monthly_limit" });
+    expect(monthlyLimits("a", "1", null, 20)).toEqual([]);
+    expect(monthlyLimits("a", "1", 3, 0)).toHaveLength(1);
+  });
+
+  it("says when free scans come back", () => {
+    expect(nextMonthStart(new Date("2026-12-21T18:00:00Z"))).toBe("2027-01-01");
+    expect(nextMonthStart(new Date("2027-01-31T23:59:59Z"))).toBe("2027-02-01");
   });
 });
 

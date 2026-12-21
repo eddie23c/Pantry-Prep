@@ -9,7 +9,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { SCAN_SCHEMA, scanPrompt } from "../../src/scanPrompt";
 import {
   allowedOrigin, burstKey, codeMatches, compareModels, costUsd, dayKey, decideTake, deviceAllowance, maxBodyChars, monthKey,
-  parseScanRequest, spendUsd, underSpendCaps, type Limit, type Plan,
+  monthlyAllowance, monthlyLimits, nextMonthStart, parseScanRequest, spendUsd, underSpendCaps, type Limit, type Plan,
 } from "./rules";
 
 export interface Env {
@@ -37,6 +37,12 @@ export interface Env {
   MONTHLY_SPEND_USD?: string;
   /** Daily photos for a paid phone, once a paid tier exists (see deviceAllowance). */
   PLUS_DAILY_PHOTOS?: string;
+  /** Free photo scans per phone per calendar month (UTC). 0 = no monthly cap. */
+  FREE_MONTHLY_SCANS?: string;
+  /** Monthly scans one internet address may use across all its phones (stops id resets). 0 = no address cap. */
+  IP_MONTHLY_SCANS?: string;
+  /** Monthly scans for a paid phone, once a paid tier exists. 0 = no monthly cap for paid phones. */
+  PLUS_MONTHLY_SCANS?: string;
   /** Cloudflare Turnstile secret. Set = every scan must pass the invisible "are you a person" check. */
   TURNSTILE_SECRET?: string;
   QUOTA: DurableObjectNamespace;
@@ -51,10 +57,15 @@ function json(body: unknown, status: number, origin: string | null): Response {
   return new Response(JSON.stringify(body), { status, headers });
 }
 
-/** Asks the single Quota object to take (or give back) photos from today's allowances. */
-async function quota(env: Env, op: "take" | "give", limits: Limit[], n: number): Promise<{ ok: boolean; error?: string; remaining: number }> {
-  const stub = env.QUOTA.get(env.QUOTA.idFromName("daily"));
-  const res = await stub.fetch("https://quota/" + op, { method: "POST", body: JSON.stringify({ day: dayKey(new Date()), limits, n }) });
+/**
+ * Asks a Quota instance to take (or give back) from its allowances. "daily" counts photos and
+ * resets each UTC day; "monthly" counts scans and resets on the 1st of each UTC month.
+ */
+async function quota(env: Env, op: "take" | "give", limits: Limit[], n: number, instance: "daily" | "monthly" = "daily"): Promise<{ ok: boolean; error?: string; remaining: number }> {
+  const stub = env.QUOTA.get(env.QUOTA.idFromName(instance));
+  const now = new Date();
+  const period = instance === "monthly" ? monthKey(now) : dayKey(now);
+  const res = await stub.fetch("https://quota/" + op, { method: "POST", body: JSON.stringify({ day: period, limits, n }) });
   return res.json();
 }
 
@@ -185,6 +196,24 @@ export default {
     // Paid tier hook: every phone is "free" until a paid plan exists.
     const plan: Plan = "free";
     const deviceMax = deviceAllowance(plan, int(env.DEVICE_DAILY_PHOTOS, 12), int(env.PLUS_DAILY_PHOTOS, 60));
+    // Monthly free scans first: one scan however many photos it has.
+    const monthly = monthlyLimits(
+      parsed.device, ip,
+      monthlyAllowance(plan, int(env.FREE_MONTHLY_SCANS, 3), int(env.PLUS_MONTHLY_SCANS, 0)),
+      int(env.IP_MONTHLY_SCANS, 20),
+    );
+    const resets = nextMonthStart(new Date());
+    let freeLeft: number | null = null;
+    if (monthly.length) {
+      const m = await quota(env, "take", monthly, 1, "monthly");
+      if (!m.ok) {
+        return json({ error: "monthly_limit", message: "No free photo scans left this month", freeLeft: 0, resets }, 429, origin);
+      }
+      freeLeft = m.remaining;
+    }
+    const giveMonthly = () => (monthly.length ? quota(env, "give", monthly, 1, "monthly") : Promise.resolve(null));
+    const withMonthly = (r: number) => (freeLeft === null ? {} : { freeLeft: r, resets });
+
     const limits: Limit[] = [
       { key: `device:${parsed.device}`, max: deviceMax, error: "daily_limit" },
       { key: `ip:${ip}`, max: int(env.IP_DAILY_PHOTOS, 36), error: "daily_limit" },
@@ -194,23 +223,26 @@ export default {
     const n = parsed.images.length;
     const taken = await quota(env, "take", limits, n);
     if (!taken.ok) {
+      await giveMonthly();
       const message = taken.error === "busy" ? BUSY.message : taken.error === "slow_down" ? "Too many scans in a few minutes" : "No photo scans left today on this phone";
-      return json({ error: taken.error, message, remaining: taken.remaining }, 429, origin);
+      return json({ error: taken.error, message, remaining: taken.remaining, ...withMonthly((freeLeft ?? 0) + 1) }, 429, origin);
     }
 
     const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, baseURL: env.ANTHROPIC_BASE_URL || undefined, maxRetries: 1 });
     try {
       const r = await scanOnce(env, client, env.SCAN_MODEL || "claude-haiku-5-5", effortOf(env), parsed.images, true);
       if (r.refused) {
-        await quota(env, "give", limits, n);
-        return json({ error: "refused", message: "Claude could not scan these photos", remaining: taken.remaining + n }, 422, origin);
+        await Promise.all([quota(env, "give", limits, n), giveMonthly()]);
+        return json({ error: "refused", message: "Claude could not scan these photos", remaining: taken.remaining + n, ...withMonthly((freeLeft ?? 0) + 1) }, 422, origin);
       }
-      return json({ food: r.food, kit: r.kit, remaining: taken.remaining }, 200, origin);
+      return json({ food: r.food, kit: r.kit, remaining: taken.remaining, ...withMonthly(freeLeft ?? 0) }, 200, origin);
     } catch (err) {
-      await quota(env, "give", limits, n);
-      if (err instanceof Anthropic.RateLimitError) return json({ error: "rate_limited", message: "Too many scans just now", remaining: taken.remaining + n }, 429, origin);
+      // A scan that did not finish does not use up a free scan.
+      await Promise.all([quota(env, "give", limits, n), giveMonthly()]);
+      const back = withMonthly((freeLeft ?? 0) + 1);
+      if (err instanceof Anthropic.RateLimitError) return json({ error: "rate_limited", message: "Too many scans just now", remaining: taken.remaining + n, ...back }, 429, origin);
       logError(err);
-      return json({ error: "failed", message: "The scan did not finish", remaining: taken.remaining + n }, 502, origin);
+      return json({ error: "failed", message: "The scan did not finish", remaining: taken.remaining + n, ...back }, 502, origin);
     }
   },
 };
@@ -270,7 +302,8 @@ async function tester(path: string, b: Record<string, unknown>, env: Env, origin
 /**
  * Today's photo counts for every device, IP and the whole service. One instance ("daily")
  * handles every request, which is plenty for a beta. Yesterday's counts are wiped at the
- * first request of a new day (UTC).
+ * first request of a new day (UTC). The "monthly" instance works the same way with the month
+ * as its period, counting free scans per phone and per address.
  */
 export class Quota {
   constructor(private state: DurableObjectState) {}

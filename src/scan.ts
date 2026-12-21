@@ -76,12 +76,53 @@ export async function toJpegBase64(file: Blob): Promise<string> {
 export type ScanErrorCode =
   | "no_key" | "bad_key" | "rate_limited" | "refused" | "network" | "failed"
   | "code_needed" | "bad_code" | "daily_limit" | "busy" | "too_big" | "bad_tester" | "compare_off"
-  | "slow_down" | "human_check";
+  | "slow_down" | "human_check" | "monthly_limit";
 
 export class ScanError extends Error {
   constructor(public code: ScanErrorCode, message: string, public remaining: number | null = null) {
     super(message);
   }
+}
+
+// ---------- Free scans a month ----------
+// The worker decides how many free photo scans a phone has left this month and says so with
+// every reply. The app remembers the last number it heard, for this month only, so it can show
+// it before the next scan and skip uploading photos once none are left.
+const FREE_STORE = "pantry-prep-free-scans";
+/** How many free scans a month the app expects (matches FREE_MONTHLY_SCANS in worker/wrangler.toml). Only for wording. */
+export const FREE_SCANS_PER_MONTH = 3;
+/** Shown on the "no free scans left" card. Plus has no checkout yet, so it says "coming soon". */
+export const PLUS = { name: "Pantry Prep Plus", price: "about £1.99 a month", live: false };
+
+export interface FreeScans {
+  /** Free photo scans left this month on this phone. */
+  left: number;
+  /** When they come back, YYYY-MM-DD. */
+  resets: string;
+}
+
+const thisMonth = (now = new Date()) => now.toISOString().slice(0, 7);
+
+/** The last count the worker gave for this month, or null if none (or a new month has started). */
+export function getFreeScans(now = new Date()): FreeScans | null {
+  try {
+    const v = JSON.parse(store(FREE_STORE) || "null") as (FreeScans & { month: string }) | null;
+    if (!v || v.month !== thisMonth(now) || typeof v.left !== "number") return null;
+    return { left: v.left, resets: v.resets };
+  } catch {
+    return null;
+  }
+}
+
+export function saveFreeScans(f: FreeScans | null, now = new Date()): void {
+  store(FREE_STORE, f ? JSON.stringify({ ...f, month: thisMonth(now) }) : "");
+}
+
+/** Reads freeLeft/resets from a worker reply, if it sent them. */
+function freeFrom(body: any): FreeScans | null {
+  if (!body || typeof body.freeLeft !== "number") return null;
+  const resets = typeof body.resets === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.resets) ? body.resets : "";
+  return { left: Math.max(0, Math.floor(body.freeLeft)), resets };
 }
 
 function store(key: string, value?: string): string {
@@ -112,12 +153,14 @@ export interface HostedResult {
   data: unknown;
   /** Photo scans left today on this phone, if the worker said. */
   remaining: number | null;
+  /** Free scans left this month, if the worker has a monthly cap. */
+  free: FreeScans | null;
 }
 
 export const getTesterCode = () => store(TESTER_STORE);
 export const setTesterCode = (code: string) => store(TESTER_STORE, code.trim());
 
-const KNOWN: ScanErrorCode[] = ["code_needed", "bad_code", "daily_limit", "busy", "too_big", "refused", "rate_limited", "bad_tester", "compare_off", "slow_down", "human_check"];
+const KNOWN: ScanErrorCode[] = ["code_needed", "bad_code", "daily_limit", "busy", "too_big", "refused", "rate_limited", "bad_tester", "compare_off", "slow_down", "human_check", "monthly_limit"];
 
 /** Cloudflare Turnstile site key, set at build time. Empty means the person check is off. */
 export const TURNSTILE_SITE_KEY: string = (import.meta.env.VITE_TURNSTILE_SITE_KEY as string | undefined) || "";
@@ -197,6 +240,11 @@ async function post(path: string, payload: unknown, signal?: AbortSignal): Promi
     /* not JSON */
   }
   const remaining = body && typeof body.remaining === "number" ? body.remaining : null;
+  if (path === "/scan") {
+    const free = freeFrom(body);
+    if (free) saveFreeScans(free);
+    else if (res.ok) saveFreeScans(null); // the worker has no monthly cap (any more)
+  }
   if (!res.ok) {
     const code = body && typeof body.error === "string" ? body.error : "";
     throw new ScanError(KNOWN.includes(code as ScanErrorCode) ? (code as ScanErrorCode) : "failed", (body && body.message) || `Scan failed (${res.status})`, remaining);
@@ -208,7 +256,7 @@ async function post(path: string, payload: unknown, signal?: AbortSignal): Promi
 export async function scanHosted(files: Blob[], signal?: AbortSignal): Promise<HostedResult> {
   const images = await Promise.all(files.slice(0, MAX_PHOTOS).map(toJpegBase64));
   const body = await post("/scan", { device: deviceId(), code: getInviteCode(), images, human: await humanToken() }, signal);
-  return { data: body, remaining: typeof body.remaining === "number" ? body.remaining : null };
+  return { data: body, remaining: typeof body.remaining === "number" ? body.remaining : null, free: freeFrom(body) };
 }
 
 export interface CompareRun {

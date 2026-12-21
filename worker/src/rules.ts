@@ -102,6 +102,35 @@ export function deviceAllowance(plan: Plan, free: number, plus: number): number 
 }
 
 /**
+ * Free photo scans a month. A "scan" is one press of Find food (up to PHOTOS_PER_SCAN photos),
+ * which is what people see and count. `free` is FREE_MONTHLY_SCANS; 0 turns the monthly cap off.
+ * A paid phone gets `plus` (PLUS_MONTHLY_SCANS), where 0 means no monthly cap, only the daily ones.
+ * Returns null when there is no monthly cap.
+ */
+export function monthlyAllowance(plan: Plan, free: number, plus: number): number | null {
+  if (plan === "plus") return plus > 0 ? Math.max(free, plus) : null;
+  return free > 0 ? free : null;
+}
+
+/**
+ * The monthly limits for one scan: the phone's own allowance first (so `remaining` is what the
+ * app shows), then a looser cap per internet address, so clearing the app's storage to get a new
+ * phone id does not give endless free scans. Households and mobile networks share addresses,
+ * so the address cap is several phones' worth.
+ */
+export function monthlyLimits(device: string, ip: string, perDevice: number | null, perIp: number): Limit[] {
+  if (perDevice === null) return [];
+  const limits: Limit[] = [{ key: `device:${device}`, max: perDevice, error: "monthly_limit" }];
+  if (perIp > 0) limits.push({ key: `ip:${ip}`, max: Math.max(perIp, perDevice), error: "monthly_limit" });
+  return limits;
+}
+
+/** The first day of next month (UTC), when free scans come back, as YYYY-MM-DD. */
+export function nextMonthStart(now: Date): string {
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)).toISOString().slice(0, 10);
+}
+
+/**
  * The spending guard. `spent` is what scans have cost today and this month, in US dollars.
  * Returns false once either cap is reached, so no more Claude calls are made until it resets.
  * A cap of 0 means no cap.
@@ -116,7 +145,7 @@ export interface Limit {
   key: string; // e.g. "device:abc", "ip:1.2.3.4", "total"
   max: number;
   /** Which error to give when this limit is reached. */
-  error: "daily_limit" | "busy" | "slow_down";
+  error: "daily_limit" | "monthly_limit" | "busy" | "slow_down";
 }
 
 export type TakeResult = { ok: true; remaining: number } | { ok: false; error: Limit["error"]; remaining: number };
@@ -129,6 +158,7 @@ export function decideTake(counts: Record<string, number>, limits: Limit[], n: n
   const left = (l: Limit) => Math.max(0, l.max - (counts[l.key] || 0));
   const own = limits.length ? left(limits[0]) : 0;
   for (const l of limits) if (left(l) < n) return { ok: false, error: l.error, remaining: own };
+  if (!limits.length) return { ok: true, remaining: 0 };
   return { ok: true, remaining: own - n };
 }
 
