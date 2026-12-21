@@ -19,6 +19,30 @@ export async function saveFile(name: string, text: string, type: string): Promis
   setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
 
+/**
+ * Saves a file the person should keep somewhere safe, such as a backup. On a phone browser this opens
+ * the share sheet, so it can go straight to iCloud Drive, Google Drive, email or a chat with themselves.
+ * Resolves false if the person cancelled.
+ */
+export async function keepFile(name: string, text: string, type: string): Promise<boolean> {
+  const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
+  const phone = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+  if (!isNativeApp() && !(await downloadsP) && phone && nav.share && nav.canShare) {
+    const file = new File([text], name, { type });
+    if (nav.canShare({ files: [file] })) {
+      try {
+        await nav.share({ files: [file], title: name });
+        return true;
+      } catch (err: any) {
+        if (err && err.name === "AbortError") return false;
+        /* sharing refused: fall back to a download */
+      }
+    }
+  }
+  await saveFile(name, text, type);
+  return true;
+}
+
 /** Opens the printable cards. Returns the message to show. */
 export async function openPrintable(html: string): Promise<string> {
   if (isNativeApp()) return (await import("../native/bridge")).printHtml(html);

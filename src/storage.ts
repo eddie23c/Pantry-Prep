@@ -93,6 +93,9 @@ export function sanitise(raw: unknown): AppState | null {
     ...(isIsoDate(s.kitChecked) ? { kitChecked: s.kitChecked } : {}),
     ...(s.baby === true ? { baby: true } : {}),
     ...(Array.isArray(s.restock) && s.restock.length ? { restock: s.restock.slice(0, 100).flatMap(cleanItem) } : {}),
+    ...(isIsoDate(s.backedUp) ? { backedUp: s.backedUp } : {}),
+    ...(typeof s.backupSig === "string" && /^[a-z0-9.]{1,20}$/.test(s.backupSig) ? { backupSig: s.backupSig } : {}),
+    ...(isIsoDate(s.backupSnooze) ? { backupSnooze: s.backupSnooze } : {}),
   };
 }
 

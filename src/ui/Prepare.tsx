@@ -6,7 +6,7 @@ import { checkReminderIcs, expiring, formatDate, kitCheckDue, nextCheck, todayIs
 import { buildPrintFile } from "../print";
 import { getApiKey, looksLikeKey, SCAN_URL, setApiKey } from "../scan";
 import { TesterCard } from "./Compare";
-import { fromBackup, toBackup } from "../storage";
+import { BackupCard } from "./Backup";
 import { allergySummary } from "./AllergyPicker";
 import { pickedRecipes, plural, sortedRecipes, Stepper } from "./common";
 import { openPrintable, saveFile } from "./files";
@@ -163,9 +163,8 @@ export function KeyCard() {
 }
 
 export function Prepare() {
-  const { state, update, replace, openSheet, toast } = useApp();
+  const { state, update, openSheet } = useApp();
   const [dlStatus, setDlStatus] = useState("");
-  const [backupStatus, setBackupStatus] = useState("");
   const picked = pickedRecipes(state);
 
   return (
@@ -216,24 +215,7 @@ export function Prepare() {
       <KitCard />
       <KeyCard />
 
-      <div className="card">
-        <div className="card-head"><h2>Back up your store</h2></div>
-        <p className="small muted">Your store is kept only on this device. Save a backup file now and then, so you can restore it on a new phone.</p>
-        <button className="btn block" onClick={() => {
-          const name = `pantry-prep-backup-${new Date().toISOString().slice(0, 10)}.json`;
-          saveFile(name, toBackup(state), "application/json").then(() => setBackupStatus(`Backup saved as ${name}.`), () => setBackupStatus("The backup could not be saved here."));
-        }}>Save a backup file</button>
-        <label className="btn block file-btn" htmlFor="restore-input">Restore from a backup file
-          <input type="file" id="restore-input" accept="application/json,.json" onChange={async (e) => {
-            const f = e.target.files?.[0];
-            if (!f) return;
-            const restored = fromBackup(await f.text());
-            if (!restored) { setBackupStatus("That file is not a Pantry Prep backup."); return; }
-            replace(restored); toast("Store restored from backup");
-          }} />
-        </label>
-        <p className="status" aria-live="polite">{backupStatus}</p>
-      </div>
+      <BackupCard />
 
       <div className="card">
         <div className="card-head"><h2>Official guidance</h2></div>
